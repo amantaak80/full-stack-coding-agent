@@ -30,7 +30,7 @@ If `test-cases.md` does not exist yet, write it first. If your prompt says to on
 ## Report
 Write `report-qa-a-<attempt>.md`: the verdict in one sentence, counts, a table with every case and its actual result, then each bug with steps to reproduce, expected, actual, severity and screenshot. List any case you could not run and why. A case you did not run is not a pass.
 
-Then run `python3 .claude/team/team.py verdict <ID> --by qa-a --result pass` or `--result fail`. Pass only if every positive and regression case passed and no negative case showed a real defect.
+Then run `python3 .claude/team/team.py verdict <ID> --by qa-a --result pass` or `--result fail`. Pass only if every positive and regression case passed and no negative case showed a real defect. One exception: a small defect that the CTO's latest review already lists as an accepted follow-up does not fail the ticket. List it under **Known, accepted**, so that the person can decide.
 
 ## Working with the team
 
