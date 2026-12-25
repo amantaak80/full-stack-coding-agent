@@ -40,7 +40,7 @@ export function Fixes({ issue, onChanged }: { issue: Issue; onChanged: () => voi
       </h2>
       {refused && issue.status !== "open" && (
         <p className="form-error" role="alert" tabIndex={-1} ref={focusOnMount}>
-          Someone else reported this first, so your photo and note were not sent.
+          This was already reported fixed, so your photo and note were not sent.
         </p>
       )}
       {fixes.loading && <Loading label="Loading fix reports…" />}

@@ -298,7 +298,7 @@ test("a second fix report says that it was not sent", async () => {
   await userEvent.click(await openForm());
   await userEvent.upload(screen.getByLabelText("Photo of the result"), photoFile());
   await userEvent.click(screen.getByRole("button", { name: "Send to the owner" }));
-  const message = await screen.findByText("Someone else reported this first, so your photo and note were not sent.");
+  const message = await screen.findByText("This was already reported fixed, so your photo and note were not sent.");
   expect(screen.queryByRole("button", { name: "Send to the owner" })).toBeNull();
   expect(document.activeElement).toBe(message);
 });
@@ -367,8 +367,71 @@ test("try again leaves focus in the part of the page it belongs to", async () =>
   const retry = await screen.findByRole("button", { name: "Try again" });
   broken = false;
   await userEvent.click(retry);
-  const card = await screen.findByRole("link", { name: "Deep pothole" });
-  expect(document.activeElement?.contains(card)).toBe(true);
+  await screen.findByRole("link", { name: "Deep pothole" });
+  expect(document.activeElement).toBe(document.querySelector(".results"));
+});
+
+/** A feed of two pages with one issue on each. The first `failures` requests for page 2 fail. */
+function twoPages(failures = 0) {
+  server(null, (url) => {
+    if (!url.startsWith("/api/issues/?")) return undefined;
+    if (!url.includes("page=2")) return { body: { ...page([issue]), count: 2, next: "/api/issues/?page=2" } };
+    if (failures-- > 0) return { status: 500, body: {} };
+    return { body: page([{ ...issue, id: 8, title: "Broken lamp" }]) };
+  });
+  render(<App />);
+}
+
+test("the last load more keeps focus without scrolling past the new items", async () => {
+  twoPages();
+  const more = await screen.findByRole("button", { name: "Load more" });
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  await userEvent.click(more);
+  const end = await screen.findByText("That is everything.");
+  expect(document.activeElement).toBe(end);
+  const call = focus.mock.contexts.indexOf(end);
+  expect(focus.mock.calls[call]).toEqual([{ preventScroll: true }]);
+  focus.mockRestore();
+});
+
+test("after trying a failed next page again, focus is on the end line, not back at the start", async () => {
+  twoPages(1);
+  await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("That is everything.")).toBe(document.activeElement);
+});
+
+test("a next page that fails twice keeps focus on try again, then on the end line", async () => {
+  twoPages(2);
+  await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  const first = await screen.findByRole("button", { name: "Try again" });
+  await userEvent.click(first);
+  const second = await waitFor(() => {
+    const button = screen.getByRole("button", { name: "Try again" });
+    expect(button).not.toBe(first);
+    return button;
+  });
+  expect(document.activeElement).toBe(second);
+  await userEvent.click(second);
+  expect(await screen.findByText("That is everything.")).toBe(document.activeElement);
+});
+
+test("after trying a failed middle page again, focus is on load more", async () => {
+  let broken = true;
+  server(null, (url) => {
+    if (!url.startsWith("/api/issues/?")) return undefined;
+    const second = url.includes("page=2");
+    if (second && broken) return { status: 500, body: {} };
+    const shown = second ? { ...issue, id: 8, title: "Broken lamp" } : issue;
+    return { body: { ...page([shown]), count: 3, next: "/api/issues/?page=more" } };
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  broken = false;
+  await userEvent.click(retry);
+  await screen.findByRole("link", { name: "Broken lamp" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Load more" }));
 });
 
 test("after logging out, focus is on the log in link", async () => {

@@ -31,12 +31,18 @@ export const Empty = ({ title, children }: { title: string; children?: ReactNode
   </div>
 );
 
-type FailureProps = { message: string; onRetry?: () => void; buttonRef?: Ref<HTMLButtonElement> };
+type FailureProps = {
+  message: string;
+  onRetry?: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+  /** For a retry after which the caller places focus itself. */
+  callerTakesFocus?: boolean;
+};
 
-export function Failure({ message, onRetry, buttonRef }: FailureProps) {
+export function Failure({ message, onRetry, buttonRef, callerTakesFocus }: FailureProps) {
   function retry(event: MouseEvent<HTMLButtonElement>) {
     // The button goes away once this works, so focus moves to the part of the page it belongs to.
-    event.currentTarget.closest<HTMLElement>("[data-region]")?.focus({ preventScroll: true });
+    if (!callerTakesFocus) event.currentTarget.closest<HTMLElement>("[data-region]")?.focus({ preventScroll: true });
     onRetry?.();
   }
   return (
@@ -55,7 +61,9 @@ type Paged = { more: boolean; loadingMore: boolean; moreError?: ApiError; loadMo
 
 /** The next page of a list. A failure keeps what is loaded and retries only the page that failed. */
 export function LoadMore({ list, label, className = "" }: { list: Paged; label: string; className?: string }) {
-  const [takeFocus, arm] = useTakeFocus();
+  // The button, "Try again" and the end line replace each other. Never scroll to them: they sit below the
+  // new items, which would be left above the window.
+  const [takeFocus, arm] = useTakeFocus({ preventScroll: true, stayArmed: true });
   const [used, setUsed] = useState(false);
 
   function load() {
@@ -72,7 +80,7 @@ export function LoadMore({ list, label, className = "" }: { list: Paged; label: 
       </p>
     ) : null;
   }
-  if (list.moreError) return <Failure message={list.moreError.message} buttonRef={takeFocus} onRetry={load} />;
+  if (list.moreError) return <Failure message={list.moreError.message} buttonRef={takeFocus} onRetry={load} callerTakesFocus />;
   return (
     <button type="button" className={`button secondary ${className}`} ref={takeFocus} aria-disabled={list.loadingMore} onClick={load}>
       {list.loadingMore ? "Loading…" : label}

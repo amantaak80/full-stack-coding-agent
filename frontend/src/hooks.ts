@@ -116,15 +116,17 @@ export function useAction() {
 
 /**
  * For a control that replaces the one a person just used. Call `arm` on use; the element given `ref`
- * then takes the focus that was lost with the old one.
+ * then takes the focus that was lost with the old one. Pass `preventScroll` where the page must not move
+ * to it, such as below items that have just been added. Pass `stayArmed` where several controls can take
+ * each other's place after one use.
  */
-export function useTakeFocus() {
+export function useTakeFocus({ preventScroll = false, stayArmed = false } = {}) {
   const armed = useRef(false);
   const ref = useCallback((element: HTMLElement | null) => {
     if (!element || !armed.current || document.activeElement !== document.body) return;
-    armed.current = false;
-    element.focus();
-  }, []);
+    armed.current = stayArmed;
+    element.focus({ preventScroll });
+  }, [preventScroll, stayArmed]);
   const arm = useCallback(() => {
     armed.current = true;
   }, []);
