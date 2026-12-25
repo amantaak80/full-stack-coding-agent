@@ -33,7 +33,14 @@ export function Feed({ filters }: { filters: FeedParams }) {
       <form className="filters" role="search" onSubmit={(event) => event.preventDefault()}>
         <label className="search">
           <span>Search</span>
-          <input type="search" maxLength={100} placeholder="Title, description or place" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input type="search" maxLength={100} placeholder="Words or place" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <label>
+          <span>Sort by</span>
+          <select value={filters.sort} onChange={(e) => change({ sort: e.target.value === "new" ? "new" : "top" })}>
+            <option value="top">Most supported</option>
+            <option value="new">Newest</option>
+          </select>
         </label>
         <label>
           <span>Status</span>
@@ -55,13 +62,6 @@ export function Feed({ filters }: { filters: FeedParams }) {
                 {CATEGORY_LABELS[value]}
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          <span>Sort by</span>
-          <select value={filters.sort} onChange={(e) => change({ sort: e.target.value === "new" ? "new" : "top" })}>
-            <option value="top">Most supported</option>
-            <option value="new">Newest</option>
           </select>
         </label>
       </form>
