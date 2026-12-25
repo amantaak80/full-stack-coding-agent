@@ -7,6 +7,8 @@ by .claude/hooks/human_gate.py, which runs when a person types the command.
 Standard library only, Python 3.9+.
 """
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import re
@@ -69,6 +71,14 @@ class Team:
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(s, indent=2))
         os.replace(str(tmp), str(f))
+
+    @contextlib.contextmanager
+    def lock(self):
+        """Two agents often finish at the same moment. Without this, one result overwrites the other."""
+        self.dir.mkdir(exist_ok=True)
+        with open(str(self.dir / "lock"), "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
 
     def keys(self, kind="tickets"):
         d = self.dir / "state" / kind
@@ -176,6 +186,15 @@ class Team:
         s["cto_limit"] = s["cto_rounds"] + self.cfg["max_cto_rounds"]
 
     def submit(self, key, by, step):
+        checks = None
+        if step == "build" and by in LANES.values():
+            s = self.load(key)
+            if s["stage"] == "building" and by[-1] in s["open_lanes"]:
+                checks = self.run_checks(s["lanes"][by[-1]]["path"])  # slow, so outside the lock
+        with self.lock():
+            return self._submit(key, by, step, checks)
+
+    def _submit(self, key, by, step, checks):
         s = self.load(key)
         if by in LANES.values():
             lane = by[-1]
@@ -197,10 +216,12 @@ class Team:
                 info = s["lanes"][lane]
                 if self.head(info["path"]) == s["base_sha"]:
                     raise TeamError("No commits on %s yet." % info["branch"])
-                info["checks"] = self.run_checks(info["path"])
-                if not info["checks"]["ok"]:
+                if not checks or checks["sha"] != self.head(info["path"]):
+                    raise TeamError("The code changed while its checks ran. Submit again.")
+                info["checks"] = checks
+                if not checks["ok"]:
                     self.save(s, note="%s checks failed" % by)
-                    raise TeamError("Checks failed, not handed to the senior:\n" + show_checks(info["checks"]))
+                    raise TeamError("Checks failed, not handed to the senior:\n" + show_checks(checks))
                 s["open_lanes"].remove(lane)
                 if not s["open_lanes"]:
                     s["stage"] = "senior_review"
@@ -217,6 +238,10 @@ class Team:
         return s
 
     def verdict(self, key, by, result, winner=None):
+        with self.lock():
+            return self._verdict(key, by, result, winner)
+
+    def _verdict(self, key, by, result, winner=None):
         s = self.load(key)
         if by == "senior":
             self.expect(s, "senior_review")
@@ -478,6 +503,10 @@ class Team:
 
     # ---------- people only, called by human_gate.py ----------
     def human(self, command, arg, text):
+        with self.lock():
+            return self._human(command, arg, text)
+
+    def _human(self, command, arg, text):
         if command == "approve-release":
             r = self.load(valid_version(arg), "releases")
             self.expect(r, "human_release")
