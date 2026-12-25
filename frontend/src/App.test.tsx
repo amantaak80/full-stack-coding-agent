@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -247,3 +247,233 @@ test("a failed load more keeps the list and retries only that page", async () =>
   expect(asked[0]).toContain("page=2");
 });
 
+
+const openIssue = { ...issue, status: "open" };
+const someoneElse = { ...owner, id: 5, username: "meera" };
+const openForm = () => screen.findByRole("button", { name: "This is fixed: add a photo" });
+const photoFile = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
+const showsOpenIssue: typeof routes = (url) => (url === "/api/issues/7/" ? { body: openIssue } : undefined);
+
+test("cancelling the report form drops its errors and what was chosen, and keeps the focus", async () => {
+  server(someoneElse, showsOpenIssue);
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.click(await openForm());
+  expect(document.activeElement).toBe(screen.getByLabelText("Photo of the result"));
+  await userEvent.type(screen.getByLabelText("Note (optional)"), "Half");
+  await userEvent.click(screen.getByRole("button", { name: "Send to the owner" }));
+  expect(screen.getByText("Add a photo.")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(document.activeElement).toBe(await openForm());
+  await userEvent.click(await openForm());
+  expect(screen.queryByText("Add a photo.")).toBeNull();
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Note (optional)").value).toBe("");
+});
+
+test("cancelling a decline drops its error and reason, and keeps the focus", async () => {
+  server(owner);
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "No, decline" }));
+  await userEvent.type(screen.getByLabelText("What is still wrong?"), "   ");
+  await userEvent.click(screen.getByRole("button", { name: "Decline and reopen" }));
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "No, decline" }));
+  await userEvent.click(screen.getByRole("button", { name: "No, decline" }));
+  expect(screen.queryByText("Say why you decline.")).toBeNull();
+  expect(screen.getByLabelText<HTMLTextAreaElement>("What is still wrong?").value).toBe("");
+});
+
+test("a second fix report says that it was not sent", async () => {
+  let taken = false;
+  server(someoneElse, (url, method) => {
+    if (method === "POST") {
+      taken = true;
+      return { status: 409, body: { detail: "This issue is not open, so it cannot take a new fix report." } };
+    }
+    return url === "/api/issues/7/" ? { body: { ...issue, status: taken ? "waiting" : "open" } } : undefined;
+  });
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.click(await openForm());
+  await userEvent.upload(screen.getByLabelText("Photo of the result"), photoFile());
+  await userEvent.click(screen.getByRole("button", { name: "Send to the owner" }));
+  const message = await screen.findByText("This was already reported fixed, so your photo and note were not sent.");
+  expect(screen.queryByRole("button", { name: "Send to the owner" })).toBeNull();
+  expect(document.activeElement).toBe(message);
+});
+
+test("after a fix report is sent, focus is on the fix reports", async () => {
+  let sent = false;
+  server(someoneElse, (url, method) => {
+    if (method === "POST") {
+      sent = true;
+      return { status: 201, body: fix };
+    }
+    return url === "/api/issues/7/" ? { body: { ...issue, status: sent ? "waiting" : "open" } } : undefined;
+  });
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.click(await openForm());
+  await userEvent.upload(screen.getByLabelText("Photo of the result"), photoFile());
+  await userEvent.click(screen.getByRole("button", { name: "Send to the owner" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Send to the owner" })).toBeNull());
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Fix reports" }));
+});
+
+test("the notice about a new reply goes away once all replies are shown", async () => {
+  const reply = (id: number) => ({ id, author: owner, body: `reply ${id}`, created_at: issue.created_at });
+  server(owner, (url, method) => {
+    if (!url.startsWith("/api/issues/7/replies/")) return undefined;
+    if (method === "POST") return { status: 201, body: reply(3) };
+    if (url.includes("page=2")) return { body: { ...page([reply(2), reply(3)]), count: 3 } };
+    return { body: { ...page([reply(1)]), count: 3, next: "/api/issues/7/replies/?page=2" } };
+  });
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await screen.findByText("reply 1");
+  await userEvent.type(screen.getByLabelText("Add a reply"), "reply 3");
+  await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+  expect(await screen.findByText(/show more replies to see it/)).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Post reply" }));
+  await userEvent.click(screen.getByRole("button", { name: "Show more replies" }));
+  await screen.findByText("reply 3", { selector: "p" });
+  expect(screen.queryByText(/show more replies to see it/)).toBeNull();
+  expect(document.activeElement).toBe(screen.getByText("That is everything."));
+});
+
+test("a pending button keeps the focus and sends once", async () => {
+  let release = () => {};
+  const slow = new Promise<{ body: unknown }>((resolve) => {
+    release = () => resolve({ body: { support_count: 4, supported_by_me: true } });
+  });
+  let sent = 0;
+  server(owner, (_url, method) => (method === "PUT" ? (sent++, slow) : undefined));
+  render(<App />);
+  const button = await screen.findByRole<HTMLButtonElement>("button", { name: /Support/ });
+  await userEvent.dblClick(button);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(button.disabled).toBe(false);
+  release();
+  await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
+  expect(sent).toBe(1);
+  expect(document.activeElement).toBe(button);
+});
+
+test("try again leaves focus in the part of the page it belongs to", async () => {
+  let broken = true;
+  server(null, (url) => (url.startsWith("/api/issues/?") && broken ? { status: 500, body: {} } : undefined));
+  render(<App />);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  broken = false;
+  await userEvent.click(retry);
+  await screen.findByRole("link", { name: "Deep pothole" });
+  expect(document.activeElement).toBe(document.querySelector(".results"));
+});
+
+/** A feed of two pages with one issue on each. The first `failures` requests for page 2 fail. */
+function twoPages(failures = 0) {
+  server(null, (url) => {
+    if (!url.startsWith("/api/issues/?")) return undefined;
+    if (!url.includes("page=2")) return { body: { ...page([issue]), count: 2, next: "/api/issues/?page=2" } };
+    if (failures-- > 0) return { status: 500, body: {} };
+    return { body: page([{ ...issue, id: 8, title: "Broken lamp" }]) };
+  });
+  render(<App />);
+}
+
+test("the last load more keeps focus without scrolling past the new items", async () => {
+  twoPages();
+  const more = await screen.findByRole("button", { name: "Load more" });
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  await userEvent.click(more);
+  const end = await screen.findByText("That is everything.");
+  expect(document.activeElement).toBe(end);
+  const call = focus.mock.contexts.indexOf(end);
+  expect(focus.mock.calls[call]).toEqual([{ preventScroll: true }]);
+  focus.mockRestore();
+});
+
+test("after trying a failed next page again, focus is on the end line, not back at the start", async () => {
+  twoPages(1);
+  await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("That is everything.")).toBe(document.activeElement);
+});
+
+test("a next page that fails twice keeps focus on try again, then on the end line", async () => {
+  twoPages(2);
+  await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  const first = await screen.findByRole("button", { name: "Try again" });
+  await userEvent.click(first);
+  const second = await waitFor(() => {
+    const button = screen.getByRole("button", { name: "Try again" });
+    expect(button).not.toBe(first);
+    return button;
+  });
+  expect(document.activeElement).toBe(second);
+  await userEvent.click(second);
+  expect(await screen.findByText("That is everything.")).toBe(document.activeElement);
+});
+
+test("after trying a failed middle page again, focus is on load more", async () => {
+  let broken = true;
+  server(null, (url) => {
+    if (!url.startsWith("/api/issues/?")) return undefined;
+    const second = url.includes("page=2");
+    if (second && broken) return { status: 500, body: {} };
+    const shown = second ? { ...issue, id: 8, title: "Broken lamp" } : issue;
+    return { body: { ...page([shown]), count: 3, next: "/api/issues/?page=more" } };
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  broken = false;
+  await userEvent.click(retry);
+  await screen.findByRole("link", { name: "Broken lamp" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Load more" }));
+});
+
+test("after logging out, focus is on the log in link", async () => {
+  let out = false;
+  server(owner, (url, method) => {
+    if (method === "POST") {
+      out = true;
+      return { status: 200, body: undefined };
+    }
+    return out && url === "/api/auth/me/" ? { body: { user: null } } : undefined;
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
+  expect(await screen.findByRole("link", { name: "Log in" })).toBe(document.activeElement);
+});
+
+test("a write that works after logging in elsewhere shows the person as logged in again", async () => {
+  let posts = 0;
+  server(owner, (url, method) => {
+    if (method === "POST") {
+      posts++;
+      return posts === 1
+        ? { status: 401, body: {} }
+        : { status: 201, body: { id: 3, author: owner, body: "Again", created_at: issue.created_at } };
+    }
+    return posts === 1 && url === "/api/auth/me/" ? { body: { user: null } } : undefined;
+  });
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText("Add a reply"), "Again");
+  await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+  expect(await screen.findByRole("link", { name: "Log in" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+  expect(await screen.findByRole("button", { name: "Log out" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Log in" })).toBeNull();
+});
+
+test("a chosen file that is not a picture shows no broken preview", async () => {
+  server(owner);
+  window.location.hash = "#/new";
+  render(<App />);
+  await userEvent.upload(await screen.findByLabelText("Photo (optional)"), photoFile());
+  fireEvent.error(screen.getByAltText("The photo you chose"));
+  expect(screen.queryByAltText("The photo you chose")).toBeNull();
+});

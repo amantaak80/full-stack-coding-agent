@@ -45,13 +45,15 @@ section > .button { width: auto; }
 .button.secondary { background: var(--surface); color: var(--brand-dark); border-color: #b9c9c4; }
 .button.secondary:hover { background: var(--brand-soft); }
 .button.danger { background: var(--danger); border-color: var(--danger); }
-button:disabled { opacity: .6; cursor: progress; }
+button:disabled, button[aria-disabled="true"] { opacity: .6; cursor: progress; }
 
 .hero { margin-bottom: 1.25rem; }
 .hero p, .quiet, .hint, .location, .meta { color: var(--muted); }
 .quiet, .hint, .meta, .location { font-size: .9rem; }
 
+/* Search and Status take a whole row on a narrow screen: "Waiting for the owner" must fit. */
 .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.filters .search, .filters .status { grid-column: 1 / -1; }
 .filters span { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: .2rem; }
 input, select, textarea { width: 100%; min-height: 42px; padding: .5rem .7rem; border: 1px solid #c4c8c2; border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
 textarea { resize: vertical; }
@@ -60,6 +62,7 @@ textarea { resize: vertical; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; box-shadow: 0 1px 2px rgb(0 0 0 / .04); }
 .list { display: grid; gap: .75rem; margin-top: .75rem; }
 .load-more { display: flex; margin: 1rem auto 0; }
+.end.load-more { justify-content: center; }
 
 .issue-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem 1rem; align-items: start; }
 .issue-card .thumb { grid-column: 1 / -1; width: 100%; height: 170px; object-fit: cover; border-radius: 10px; }
@@ -136,7 +139,12 @@ fieldset { display: grid; gap: .4rem; margin: 0; padding: 0; border: 0; }
 }
 
 @media (min-width: 640px) {
-  .filters { grid-template-columns: 2fr 1.3fr 1fr 1fr; align-items: end; }
   .issue-card:has(.thumb) { grid-template-columns: 160px minmax(0, 1fr) auto; }
   .issue-card .thumb { grid-column: auto; height: 130px; }
+}
+
+/* The width at which the page stops growing, so four filters in a row always have the same room. */
+@media (min-width: 800px) {
+  .filters { grid-template-columns: 1.5fr 1.2fr 1.1fr 1.5fr; align-items: end; }
+  .filters .search, .filters .status { grid-column: auto; }
 }

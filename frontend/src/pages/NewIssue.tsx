@@ -32,7 +32,7 @@ export function NewIssue() {
     <div className="narrow">
       <h1>Report an issue</h1>
       {/* After a failed send the form stays, so typed text is not lost when a session ends. */}
-      {!user && !action.error ? (
+      {!user && !action.error && !action.pending ? (
         <LoginPrompt action="post an issue" next="/new" />
       ) : (
         <form className="card form" onSubmit={submit} noValidate>
@@ -59,8 +59,8 @@ export function NewIssue() {
           </Field>
           <PhotoField label="Photo (optional)" file={photo} error={shown.photo} onChange={setPhoto} />
           <FormError error={action.error} />
-          {!user && <LoginPrompt action="post this" next="/new" />}
-          <button type="submit" className="button" disabled={action.pending}>
+          {!user && !action.pending && <LoginPrompt action="post this" next="/new" />}
+          <button type="submit" className="button" aria-disabled={action.pending}>
             {action.pending ? "Posting…" : "Post issue"}
           </button>
         </form>

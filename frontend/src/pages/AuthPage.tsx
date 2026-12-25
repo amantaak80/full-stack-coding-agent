@@ -64,7 +64,7 @@ export function AuthPage({ mode, next }: { mode: "login" | "signup"; next: strin
           </fieldset>
         )}
         <FormError error={action.error} />
-        <button type="submit" className="button" disabled={action.pending}>
+        <button type="submit" className="button" aria-disabled={action.pending}>
           {action.pending ? "Please wait…" : title}
         </button>
         <p className="quiet">

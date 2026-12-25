@@ -43,17 +43,6 @@ export function Feed({ filters }: { filters: FeedParams }) {
           </select>
         </label>
         <label>
-          <span>Status</span>
-          <select value={filters.status} onChange={(e) => change({ status: statusSchema.safeParse(e.target.value).data ?? "" })}>
-            <option value="">All</option>
-            {statusSchema.options.map((value) => (
-              <option key={value} value={value}>
-                {STATUS_LABELS[value]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           <span>Category</span>
           <select value={filters.category} onChange={(e) => change({ category: categorySchema.safeParse(e.target.value).data ?? "" })}>
             <option value="">All</option>
@@ -64,33 +53,46 @@ export function Feed({ filters }: { filters: FeedParams }) {
             ))}
           </select>
         </label>
+        <label className="status">
+          <span>Status</span>
+          <select value={filters.status} onChange={(e) => change({ status: statusSchema.safeParse(e.target.value).data ?? "" })}>
+            <option value="">All</option>
+            {statusSchema.options.map((value) => (
+              <option key={value} value={value}>
+                {STATUS_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </label>
       </form>
 
-      {issues.loading && <Loading label="Loading issues…" />}
-      {issues.error && <Failure message={issues.error.message} onRetry={issues.reload} />}
-      {!issues.loading && !issues.error && (
-        <>
-          <p className="quiet" role="status">
-            {issues.count} {issues.count === 1 ? "issue" : "issues"}
-          </p>
-          {issues.items.length === 0 &&
-            (filtered ? (
-              <Empty title="Nothing matches.">
-                <a href="#/">Clear the search and filters</a>
-              </Empty>
-            ) : (
-              <Empty title="No issues yet.">
-                <a href="#/new">Be the first to post one</a>
-              </Empty>
-            ))}
-          <div className="list">
-            {issues.items.map((issue) => (
-              <IssueCard key={issue.id} issue={issue} />
-            ))}
-          </div>
-          <LoadMore list={issues} label="Load more" className="load-more" />
-        </>
-      )}
+      <div className="results" tabIndex={-1} data-region>
+        {issues.loading && <Loading label="Loading issues…" />}
+        {issues.error && <Failure message={issues.error.message} onRetry={issues.reload} />}
+        {!issues.loading && !issues.error && (
+          <>
+            <p className="quiet" role="status">
+              {issues.count} {issues.count === 1 ? "issue" : "issues"}
+            </p>
+            {issues.items.length === 0 &&
+              (filtered ? (
+                <Empty title="Nothing matches.">
+                  <a href="#/">Clear the search and filters</a>
+                </Empty>
+              ) : (
+                <Empty title="No issues yet.">
+                  <a href="#/new">Be the first to post one</a>
+                </Empty>
+              ))}
+            <div className="list">
+              {issues.items.map((issue) => (
+                <IssueCard key={issue.id} issue={issue} />
+              ))}
+            </div>
+            <LoadMore list={issues} label="Load more" className="load-more" />
+          </>
+        )}
+      </div>
     </>
   );
 }

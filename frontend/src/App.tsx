@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { getMe, logOut } from "./api/auth";
 import type { User } from "./api/schemas";
 import { Failure, FormError, Loading, Person } from "./components/ui";
-import { SessionContext, useAction, useApi, useSession } from "./hooks";
+import { SessionContext, useAction, useApi, useSession, useTakeFocus } from "./hooks";
 import { AuthPage } from "./pages/AuthPage";
 import { Feed } from "./pages/Feed";
 import { IssuePage } from "./pages/IssuePage";
@@ -38,7 +38,7 @@ export function App() {
         Skip to content
       </button>
       <Header ready={!me.loading} />
-      <main ref={main} tabIndex={-1}>
+      <main ref={main} tabIndex={-1} data-region>
         {me.loading ? (
           <Loading label="Loading…" />
         ) : me.error ? (
@@ -75,6 +75,7 @@ function Screen({ route }: { route: Route }) {
 function Header({ ready }: { ready: boolean }) {
   const { user, setUser, refresh } = useSession();
   const action = useAction();
+  const [loginLink, loggingOut] = useTakeFocus();
   return (
     <header>
       <div className="bar">
@@ -90,7 +91,7 @@ function Header({ ready }: { ready: boolean }) {
           </a>
           {ready && !user && (
             <>
-              <a className="button secondary" href="#/login">
+              <a className="button secondary" href="#/login" ref={loginLink}>
                 Log in
               </a>
               <a className="button secondary" href="#/signup">
@@ -105,10 +106,11 @@ function Header({ ready }: { ready: boolean }) {
             <button
               type="button"
               className="button secondary"
-              disabled={action.pending}
+              aria-disabled={action.pending}
               onClick={() =>
                 void action.run(async () => {
                   await logOut();
+                  loggingOut();
                   setUser(null);
                   await refresh();
                 })

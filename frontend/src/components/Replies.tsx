@@ -28,7 +28,7 @@ export function Replies({ issueId }: { issueId: number }) {
   }
 
   return (
-    <section aria-labelledby="replies-heading">
+    <section aria-labelledby="replies-heading" tabIndex={-1} data-region>
       <h2 id="replies-heading">Replies{!replies.loading && !replies.error && ` (${replies.count})`}</h2>
       {replies.loading && <Loading label="Loading replies…" />}
       {replies.error && <Failure message={replies.error.message} onRetry={replies.reload} />}
@@ -46,14 +46,14 @@ export function Replies({ issueId }: { issueId: number }) {
       </ul>
       <LoadMore list={replies} label="Show more replies" />
       {/* After a failed send the form stays, so typed text is not lost when a session ends. */}
-      {user || action.error ? (
+      {user || action.error || action.pending ? (
         <form className="form reply-form" onSubmit={submit} noValidate>
           <Field label="Add a reply" error={problem ?? action.error?.fields.body}>
             {(props) => <textarea {...props} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />}
           </Field>
           <FormError error={action.error} />
-          {notice && <p role="status">{notice}</p>}
-          <button type="submit" className="button" disabled={action.pending}>
+          {notice && replies.more && <p role="status">{notice}</p>}
+          <button type="submit" className="button" aria-disabled={action.pending}>
             {action.pending ? "Posting…" : "Post reply"}
           </button>
         </form>
