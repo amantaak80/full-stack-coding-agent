@@ -3,11 +3,140 @@ info:
   title: Community issues API
   version: 1.0.0
 paths:
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/auth/signup/:
+    post:
+      operationId: auth_signup_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/fixes/{id}/approve/:
+    post:
+      operationId: fixes_approve_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - fixes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixReport'
+          description: ''
+  /api/fixes/{id}/decline/:
+    post:
+      operationId: fixes_decline_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - fixes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclineRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeclineRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeclineRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixReport'
+          description: ''
   /api/health/:
     get:
-      operationId: api_health_retrieve
+      operationId: health_retrieve
       tags:
-      - api
+      - health
       security:
       - cookieAuth: []
       - {}
@@ -18,8 +147,363 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: ''
+  /api/issues/:
+    get:
+      operationId: issues_list
+      parameters:
+      - in: query
+        name: category
+        schema:
+          enum:
+          - roads
+          - water
+          - electricity
+          - waste
+          - safety
+          - other
+          type: string
+          default: ''
+          minLength: 1
+        description: |-
+          * `roads` - Roads
+          * `water` - Water
+          * `electricity` - Electricity
+          * `waste` - Waste
+          * `safety` - Safety
+          * `other` - Other
+      - in: query
+        name: q
+        schema:
+          type: string
+          default: ''
+          maxLength: 100
+      - in: query
+        name: sort
+        schema:
+          enum:
+          - top
+          - new
+          type: string
+          default: top
+          minLength: 1
+        description: |-
+          * `top` - top
+          * `new` - new
+      - in: query
+        name: status
+        schema:
+          enum:
+          - open
+          - waiting
+          - resolved
+          type: string
+          default: ''
+          minLength: 1
+        description: |-
+          * `open` - Open
+          * `waiting` - Waiting for the owner
+          * `resolved` - Resolved
+      tags:
+      - issues
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuePage'
+          description: ''
+    post:
+      operationId: issues_create
+      tags:
+      - issues
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IssueCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+          description: ''
+  /api/issues/{id}/:
+    get:
+      operationId: issues_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - issues
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+          description: ''
+  /api/issues/{id}/fixes/:
+    get:
+      operationId: issues_fixes_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - issues
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixReportPage'
+          description: ''
+    post:
+      operationId: issues_fixes_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - issues
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FixCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixReport'
+          description: ''
+  /api/issues/{id}/replies/:
+    get:
+      operationId: issues_replies_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - issues
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplyPage'
+          description: ''
+    post:
+      operationId: issues_replies_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - issues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReplyRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reply'
+          description: ''
+  /api/issues/{id}/support/:
+    put:
+      operationId: issues_support_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - issues
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Support'
+          description: ''
+    delete:
+      operationId: issues_support_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - issues
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Support'
+          description: ''
 components:
   schemas:
+    CategoryEnum:
+      enum:
+      - roads
+      - water
+      - electricity
+      - waste
+      - safety
+      - other
+      type: string
+      description: |-
+        * `roads` - Roads
+        * `water` - Water
+        * `electricity` - Electricity
+        * `waste` - Waste
+        * `safety` - Safety
+        * `other` - Other
+    DecisionEnum:
+      enum:
+      - pending
+      - approved
+      - declined
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `approved` - Approved
+        * `declined` - Declined
+    DeclineRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - reason
+    FixCreateRequest:
+      type: object
+      properties:
+        photo:
+          type: string
+          format: binary
+          writeOnly: true
+        note:
+          type: string
+          default: ''
+          maxLength: 500
+      required:
+      - photo
+    FixReport:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reporter:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        photo_url:
+          type: string
+          nullable: true
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+        decision:
+          allOf:
+          - $ref: '#/components/schemas/DecisionEnum'
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - created_at
+      - decided_at
+      - decision
+      - id
+      - note
+      - photo_url
+      - reason
+      - reporter
+    FixReportPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FixReport'
+      required:
+      - count
+      - next
+      - previous
+      - results
     Health:
       type: object
       properties:
@@ -27,6 +511,254 @@ components:
           type: string
       required:
       - status
+    Issue:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          readOnly: true
+        location:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        owner:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        photo_url:
+          type: string
+          nullable: true
+          readOnly: true
+        support_count:
+          type: integer
+          readOnly: true
+        reply_count:
+          type: integer
+          readOnly: true
+        supported_by_me:
+          type: boolean
+          readOnly: true
+      required:
+      - category
+      - created_at
+      - description
+      - id
+      - location
+      - owner
+      - photo_url
+      - reply_count
+      - status
+      - support_count
+      - supported_by_me
+      - title
+    IssueCreateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        location:
+          type: string
+          minLength: 1
+          maxLength: 160
+        photo:
+          type: string
+          format: binary
+          writeOnly: true
+      required:
+      - category
+      - description
+      - location
+      - title
+    IssuePage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    LoginRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - password
+      - username
+    Me:
+      type: object
+      properties:
+        user:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          nullable: true
+      required:
+      - user
+    Reply:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        author:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        body:
+          type: string
+          maxLength: 2000
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - author
+      - body
+      - created_at
+      - id
+    ReplyPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reply'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    ReplyRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - body
+    RoleEnum:
+      enum:
+      - resident
+      - party
+      - public_servant
+      type: string
+      description: |-
+        * `resident` - Resident
+        * `party` - Local party
+        * `public_servant` - Government / public servant
+    SignupRequest:
+      type: object
+      description: Only these three fields are read, so sign-up cannot set staff or
+        demo flags.
+      properties:
+        username:
+          type: string
+          minLength: 3
+          pattern: ^[\w.@+-]+$
+          maxLength: 30
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+      required:
+      - password
+      - role
+      - username
+    StatusEnum:
+      enum:
+      - open
+      - waiting
+      - resolved
+      type: string
+      description: |-
+        * `open` - Open
+        * `waiting` - Waiting for the owner
+        * `resolved` - Resolved
+    Support:
+      type: object
+      properties:
+        support_count:
+          type: integer
+        supported_by_me:
+          type: boolean
+      required:
+      - support_count
+      - supported_by_me
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+      required:
+      - id
+      - role
+      - username
   securitySchemes:
     cookieAuth:
       type: apiKey
