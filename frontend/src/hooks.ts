@@ -10,8 +10,11 @@ export const useSession = () => useContext(SessionContext);
 const asApiError = (error: unknown) =>
   error instanceof ApiError ? error : new ApiError(0, "Something went wrong. Please try again.");
 
-/** Loads one thing. A reply for an earlier key is dropped, and reload keeps the old data on screen. */
-export function useApi<T>(key: string, load: (signal: AbortSignal) => Promise<T>) {
+/**
+ * Loads one thing. A reply for an earlier key is dropped. Reloading, also because `refreshOn` changed,
+ * keeps the old data on screen, so what a person has typed below it stays.
+ */
+export function useApi<T>(key: string, load: (signal: AbortSignal) => Promise<T>, refreshOn?: unknown) {
   const [state, setState] = useState<{ key: string; data?: T; error?: ApiError }>({ key: "" });
   const [tick, setTick] = useState(0);
   const loader = useRef(load);
@@ -24,7 +27,7 @@ export function useApi<T>(key: string, load: (signal: AbortSignal) => Promise<T>
       (error: unknown) => !controller.signal.aborted && setState({ key, error: asApiError(error) }),
     );
     return () => controller.abort();
-  }, [key, tick]);
+  }, [key, tick, refreshOn]);
 
   const current = state.key === key ? state : undefined;
   const setData = useCallback((data: T) => setState({ key, data }), [key]);
@@ -32,7 +35,7 @@ export function useApi<T>(key: string, load: (signal: AbortSignal) => Promise<T>
   return { data: current?.data, error: current?.error, loading: !current, reload, setData };
 }
 
-type ListState<T> = { key: string; items: T[]; count: number; page: number; more: boolean; error?: ApiError };
+type ListState<T> = { key: string; items: T[]; count: number; page: number; more: boolean; error?: ApiError; moreError?: ApiError };
 
 /** A paged list with "load more". */
 export function usePaged<T extends { id: number }>(key: string, load: (page: number, signal: AbortSignal) => Promise<Page<T>>) {
@@ -59,6 +62,7 @@ export function usePaged<T extends { id: number }>(key: string, load: (page: num
   async function loadMore() {
     const own = controller.current;
     setLoadingMore(true);
+    setState((old) => ({ ...old, moreError: undefined }));
     try {
       const page = await loader.current(state.page + 1, own.signal);
       if (own.signal.aborted) return;
@@ -68,7 +72,7 @@ export function usePaged<T extends { id: number }>(key: string, load: (page: num
         return { key, items, count: page.count, page: old.page + 1, more: !!page.next };
       });
     } catch (error) {
-      if (!own.signal.aborted) setState((old) => ({ ...old, error: asApiError(error) }));
+      if (!own.signal.aborted) setState((old) => ({ ...old, moreError: asApiError(error) }));
     } finally {
       if (!own.signal.aborted) setLoadingMore(false);
     }

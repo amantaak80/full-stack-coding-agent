@@ -19,7 +19,8 @@ export function App() {
 
   const hash = useHash();
   const route = parseRoute(hash);
-  const path = hash.split("?")[0];
+  // "", "#" and "#/" are all the feed: typing a first search must not count as a new page.
+  const path = hash.replace(/^#\/?/, "").split("?")[0];
   const main = useRef<HTMLElement>(null);
   const lastPath = useRef(path);
 
@@ -97,26 +98,26 @@ function Header({ ready }: { ready: boolean }) {
               </a>
             </>
           )}
-          {user && (
-            <span className="account">
-              <Person user={user} />
-              <button
-                type="button"
-                className="button secondary"
-                disabled={action.pending}
-                onClick={() =>
-                  void action.run(async () => {
-                    await logOut();
-                    setUser(null);
-                    await refresh();
-                  })
-                }
-              >
-                Log out
-              </button>
-            </span>
-          )}
         </nav>
+        {user && (
+          <span className="account">
+            <Person user={user} />
+            <button
+              type="button"
+              className="button secondary"
+              disabled={action.pending}
+              onClick={() =>
+                void action.run(async () => {
+                  await logOut();
+                  setUser(null);
+                  await refresh();
+                })
+              }
+            >
+              Log out
+            </button>
+          </span>
+        )}
       </div>
       <FormError error={action.error} />
     </header>

@@ -147,3 +147,103 @@ test("sign-up reports the most basic problem with each field", async () => {
   await userEvent.click((await screen.findAllByRole("button", { name: "Sign up" }))[0]!);
   expect(screen.getByText("Use at least 3 characters.")).toBeTruthy();
 });
+
+test("typing a first search from the bare address keeps the search box and its focus", async () => {
+  render(<App />);
+  const box = await screen.findByRole("searchbox");
+  await userEvent.type(box, "pot");
+  await waitFor(() => expect(window.location.hash).toBe("#/?q=pot"));
+  await userEvent.keyboard("hole");
+  expect(screen.getByRole("searchbox")).toBe(box);
+  expect(document.activeElement).toBe(box);
+  expect((box as HTMLInputElement).value).toBe("pothole");
+});
+
+/** A server whose session ends on the first POST. */
+function sessionEndsOnPost(user: typeof owner) {
+  let ended = false;
+  server(user, (url, method) => {
+    if (method === "POST") {
+      ended = true;
+      return { status: 401, body: { detail: "Authentication credentials were not provided." } };
+    }
+    if (url === "/api/issues/7/") return { body: { ...issue, status: ended ? "open" : issue.status } };
+    return ended && url === "/api/auth/me/" ? { body: { user: null } } : undefined;
+  });
+}
+
+const notLoggedIn = "You are not logged in. Log in and try again.";
+
+test("a reply survives the session ending, with the reason on screen", async () => {
+  sessionEndsOnPost(owner);
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText("Add a reply"), "Still there today");
+  await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+  expect((await screen.findAllByRole("link", { name: "Sign up" })).length).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Add a reply").value).toBe("Still there today");
+  expect(screen.getByText(notLoggedIn)).toBeTruthy();
+});
+
+test("a fix report survives the session ending, with the reason on screen", async () => {
+  server({ ...owner, id: 5 }, (url) => (url === "/api/issues/7/" ? { body: { ...issue, status: "open" } } : undefined));
+  const loggedIn = routes;
+  let ended = false;
+  routes = (url, method) => {
+    if (method === "POST") {
+      ended = true;
+      return { status: 401, body: {} };
+    }
+    return ended && url === "/api/auth/me/" ? { body: { user: null } } : loggedIn(url, method);
+  };
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "This is fixed: add a photo" }));
+  await userEvent.upload(screen.getByLabelText("Photo of the result"), new File(["x"], "a.jpg", { type: "image/jpeg" }));
+  await userEvent.type(screen.getByLabelText("Note (optional)"), "Filled this morning");
+  await userEvent.click(screen.getByRole("button", { name: "Send to the owner" }));
+  expect((await screen.findAllByRole("link", { name: "Sign up" })).length).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Note (optional)").value).toBe("Filled this morning");
+  expect(screen.getByText(notLoggedIn)).toBeTruthy();
+});
+
+test("a decline reason survives the session ending", async () => {
+  sessionEndsOnPost(owner);
+  const special = routes;
+  // The issue stays waiting here: only the session is gone.
+  routes = (url, method) => (method === "GET" && url === "/api/issues/7/" ? { body: issue } : special(url, method));
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "No, decline" }));
+  await userEvent.type(screen.getByLabelText("What is still wrong?"), "Half done");
+  await userEvent.click(screen.getByRole("button", { name: "Decline and reopen" }));
+  expect((await screen.findAllByRole("link", { name: "Sign up" })).length).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("What is still wrong?").value).toBe("Half done");
+  expect(screen.getByText(notLoggedIn)).toBeTruthy();
+});
+
+test("a failed load more keeps the list and retries only that page", async () => {
+  const asked: string[] = [];
+  let broken = true;
+  server(null, (url) => {
+    if (!url.startsWith("/api/issues/?")) return undefined;
+    asked.push(url);
+    if (!url.includes("page=2")) return { body: { ...page([issue]), count: 2, next: "/api/issues/?page=2" } };
+    return broken ? { status: 500, body: {} } : { body: page([{ ...issue, id: 8, title: "Broken lamp" }]) };
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByRole("link", { name: "Deep pothole" })).toBeTruthy();
+  broken = false;
+  asked.length = 0;
+  await userEvent.click(retry);
+  expect(await screen.findByRole("link", { name: "Broken lamp" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Deep pothole" })).toBeTruthy();
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toContain("page=2");
+});
+

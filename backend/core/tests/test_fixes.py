@@ -108,3 +108,37 @@ class UploadTests(Base):
             image = Image.open(BytesIO(handle.read()))
         self.assertEqual(image.size, (400, 1600))
         self.assertEqual(dict(image.getexif()), {})
+
+    def saved(self, response):
+        self.assertEqual(response.status_code, 201, response.json())
+        path = response.json()["photo_url"].removeprefix("/media/")
+        with Image.open(os.path.join(settings.MEDIA_ROOT, path)) as image:
+            image.load()
+            return image
+
+    def test_multi_picture_phone_jpeg_is_accepted(self):
+        out = BytesIO()
+        Image.new("RGB", (40, 30), "red").save(out, "MPO", save_all=True, append_images=[Image.new("RGB", (40, 30))])
+        self.assertEqual(Image.open(out).format, "MPO")
+        image = self.saved(self.post(SimpleUploadedFile("a.jpg", out.getvalue())))
+        self.assertEqual((image.format, image.size), ("JPEG", (40, 30)))
+
+    def test_48_megapixel_photo_is_accepted_and_shrunk(self):
+        photo = image_file(size=(8064, 6048))
+        self.assertEqual(self.saved(self.post(photo)).size, (1600, 1200))
+
+    def test_too_many_pixels_is_refused(self):
+        out = BytesIO()
+        Image.new("1", (8000, 6251)).save(out, "PNG")  # just over the limit, tiny as a file
+        response = self.post(SimpleUploadedFile("a.png", out.getvalue()))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("too many pixels", response.json()["photo"][0])
+
+    def test_transparent_parts_turn_white(self):
+        palette = Image.new("P", (2000, 2000), 0)
+        palette.putpalette([0, 0, 0])
+        for image, save in ((Image.new("RGBA", (2000, 2000), (0, 0, 0, 0)), {}), (palette, {"transparency": 0})):
+            out = BytesIO()
+            image.save(out, "PNG", **save)
+            result = self.saved(self.post(SimpleUploadedFile("a.png", out.getvalue())))
+            self.assertEqual(result.getpixel((800, 800)), (255, 255, 255))

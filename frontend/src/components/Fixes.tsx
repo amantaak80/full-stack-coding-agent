@@ -4,7 +4,7 @@ import { approveFix, declineFix, listFixes, reportFix } from "../api/issues";
 import { declineForm, fieldErrors, fixForm, type Fix, type Issue } from "../api/schemas";
 import { useAction, usePaged, useSession } from "../hooks";
 import { formatDate } from "../labels";
-import { Failure, Field, FormError, Loading, LoginPrompt, Person, PhotoField } from "./ui";
+import { Failure, Field, FormError, LoadMore, Loading, LoginPrompt, Person, PhotoField } from "./ui";
 
 const DECISION_LABELS: Record<Fix["decision"], string> = {
   pending: "Waiting for the owner",
@@ -28,11 +28,7 @@ export function Fixes({ issue, onChanged }: { issue: Issue; onChanged: () => voi
       {fixes.items.map((fix) => (
         <FixCard key={fix.id} fix={fix} issue={issue} onChanged={changed} />
       ))}
-      {fixes.more && (
-        <button type="button" className="button secondary" disabled={fixes.loadingMore} onClick={() => void fixes.loadMore()}>
-          Show older reports
-        </button>
-      )}
+      <LoadMore list={fixes} label="Show older reports" />
       {issue.status === "open" && <ReportForm issue={issue} onChanged={changed} />}
     </section>
   );
@@ -83,7 +79,8 @@ function FixCard({ fix, issue, onChanged }: { fix: Fix; issue: Issue; onChanged:
             <strong>Why it was declined:</strong> {fix.reason}
           </p>
         )}
-        {canDecide && (
+        {/* A half-written reason stays on screen if the session ends while sending it. */}
+        {(canDecide || (declining && action.error?.status === 401)) && (
           <div className="decide">
             <p>
               <strong>Is it really fixed?</strong> Only you can decide, as you posted this issue.
@@ -130,7 +127,8 @@ function ReportForm({ issue, onChanged }: { issue: Issue; onChanged: () => void 
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  if (!user) return <LoginPrompt action="report this as fixed" next={`/issues/${issue.id}`} />;
+  // After a failed send the form stays, so typed text is not lost when a session ends.
+  if (!user && !action.error) return <LoginPrompt action="report this as fixed" next={`/issues/${issue.id}`} />;
   if (!open) {
     return (
       <button type="button" className="button secondary" onClick={() => setOpen(true)}>

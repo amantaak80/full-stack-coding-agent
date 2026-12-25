@@ -3,7 +3,7 @@ import { createReply, listReplies } from "../api/issues";
 import { replyForm } from "../api/schemas";
 import { useAction, usePaged, useSession } from "../hooks";
 import { formatDate } from "../labels";
-import { Failure, Field, FormError, Loading, LoginPrompt, Person } from "./ui";
+import { Failure, Field, FormError, LoadMore, Loading, LoginPrompt, Person } from "./ui";
 
 export function Replies({ issueId }: { issueId: number }) {
   const { user } = useSession();
@@ -44,12 +44,9 @@ export function Replies({ issueId }: { issueId: number }) {
           </li>
         ))}
       </ul>
-      {replies.more && (
-        <button type="button" className="button secondary" disabled={replies.loadingMore} onClick={() => void replies.loadMore()}>
-          Show more replies
-        </button>
-      )}
-      {user ? (
+      <LoadMore list={replies} label="Show more replies" />
+      {/* After a failed send the form stays, so typed text is not lost when a session ends. */}
+      {user || action.error ? (
         <form className="form reply-form" onSubmit={submit} noValidate>
           <Field label="Add a reply" error={problem ?? action.error?.fields.body}>
             {(props) => <textarea {...props} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />}

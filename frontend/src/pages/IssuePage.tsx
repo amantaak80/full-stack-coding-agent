@@ -8,7 +8,11 @@ import { CATEGORY_LABELS, formatDate } from "../labels";
 
 export function IssuePage({ id }: { id: number }) {
   const { user } = useSession();
-  const { data: issue, error, loading, reload } = useApi(`issue/${id}/${user?.id ?? ""}`, (signal) => getIssue(id, signal));
+  const { data: issue, error, loading, reload } = useApi(
+    `issue/${id}`,
+    (signal) => getIssue(id, signal),
+    user?.id, // "supported by me" changes with who is looking
+  );
   useTitle(issue?.title ?? "Issue");
 
   return (

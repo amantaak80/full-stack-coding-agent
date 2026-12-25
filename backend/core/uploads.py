@@ -23,12 +23,22 @@ def clean_photo(upload) -> ContentFile:
                 raise serializers.ValidationError(NOT_AN_IMAGE)
             if image.width * image.height > MAX_PIXELS:
                 raise serializers.ValidationError("The image has too many pixels. Use a smaller one.")
-            upright = ImageOps.exif_transpose(image).convert("RGBA")
+            # Shrink before turning and flattening: each of those copies the whole image.
+            # A JPEG can also be decoded at reduced size. `thumbnail` alone asks for a square,
+            # which keeps a 4:3 photo at full size, so ask for the photo's own shape first.
+            ratio = 2 * MAX_SIDE / max(image.size)
+            image.draft(None, (int(image.width * ratio), int(image.height * ratio)))
+            # Palette and colour-key images are converted before shrinking, because resizing
+            # them would lose the transparency.
+            small = image
+            if image.mode not in ("RGB", "RGBA", "L", "LA", "CMYK") or "transparency" in image.info:
+                small = image.convert("RGBA")
+            small.thumbnail((MAX_SIDE, MAX_SIDE))
+            upright = ImageOps.exif_transpose(small).convert("RGBA")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise serializers.ValidationError(NOT_AN_IMAGE) from error
     flat = Image.new("RGB", upright.size, "white")
     flat.paste(upright, mask=upright.getchannel("A"))
-    flat.thumbnail((MAX_SIDE, MAX_SIDE))
     out = BytesIO()
     flat.save(out, "JPEG", quality=85)
     return ContentFile(out.getvalue(), name="photo.jpg")

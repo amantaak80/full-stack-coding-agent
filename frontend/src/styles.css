@@ -28,8 +28,8 @@ main:focus { outline: none; }
 
 header { background: var(--surface); border-bottom: 1px solid var(--line); }
 .bar, main { max-width: 800px; margin: 0 auto; padding: .75rem 1rem; }
-.bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
-.brand { display: flex; align-items: center; gap: .5rem; font-weight: 750; text-decoration: none; color: var(--ink); }
+.bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.brand { margin-right: auto; display: flex; align-items: center; gap: .5rem; font-weight: 750; text-decoration: none; color: var(--ink); }
 .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--brand); color: #fff; font-size: .8rem; }
 nav, .account, .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 header .form-error { max-width: 800px; margin: 0 auto .75rem; }
@@ -50,7 +50,7 @@ button:disabled { opacity: .6; cursor: progress; }
 .hero p, .quiet, .hint, .location, .meta { color: var(--muted); }
 .quiet, .hint, .meta, .location { font-size: .9rem; }
 
-.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.6fr); gap: .5rem; margin-bottom: 1rem; }
 .filters .search { grid-column: 1 / -1; }
 .filters span { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: .2rem; }
 input, select, textarea { width: 100%; min-height: 42px; padding: .5rem .7rem; border: 1px solid #c4c8c2; border-radius: 10px; background: var(--surface); color: inherit; font: inherit; }
@@ -127,6 +127,13 @@ fieldset { display: grid; gap: .4rem; margin: 0; padding: 0; border: 0; }
 .spinner { width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+@media (max-width: 639px) {
+  /* The name and "Log out" share one row of their own. */
+  .account { flex: 1 0 100%; flex-wrap: nowrap; justify-content: space-between; }
+  .account .person { min-width: 0; }
+  .account .button { flex: none; }
+}
 
 @media (min-width: 640px) {
   .filters { grid-template-columns: 2fr 1fr 1fr 1fr; align-items: end; }

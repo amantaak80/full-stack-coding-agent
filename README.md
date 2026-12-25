@@ -50,3 +50,9 @@ npm test --prefix frontend
 npm run build --prefix frontend
 scripts/check-api-types.sh
 ```
+
+## Not ready for the internet
+
+This version is for running on your own machine. `DEBUG` is on unless you set `DJANGO_DEBUG=0`, and there is no moderation. Before putting it online it needs at least a real `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, a server for uploaded photos, a shared cache for the request limits, and some way to moderate posts. Roles are chosen by each person and are not verified.
+
+To start over, delete `backend/db.sqlite3` and `backend/media/`, then run `migrate` and `seed` again.

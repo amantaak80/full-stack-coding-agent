@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { listIssues } from "../api/issues";
 import { categorySchema, statusSchema } from "../api/schemas";
 import { IssueCard } from "../components/IssueCard";
-import { Empty, Failure, Loading } from "../components/ui";
+import { Empty, Failure, LoadMore, Loading } from "../components/ui";
 import { usePaged, useSession, useTitle } from "../hooks";
 import { CATEGORY_LABELS, STATUS_LABELS } from "../labels";
 import { feedHref, navigate, type FeedParams } from "../router";
@@ -60,7 +60,7 @@ export function Feed({ filters }: { filters: FeedParams }) {
         <label>
           <span>Sort by</span>
           <select value={filters.sort} onChange={(e) => change({ sort: e.target.value === "new" ? "new" : "top" })}>
-            <option value="top">Popular</option>
+            <option value="top">Most supported</option>
             <option value="new">Newest</option>
           </select>
         </label>
@@ -88,11 +88,7 @@ export function Feed({ filters }: { filters: FeedParams }) {
               <IssueCard key={issue.id} issue={issue} />
             ))}
           </div>
-          {issues.more && (
-            <button type="button" className="button secondary load-more" disabled={issues.loadingMore} onClick={() => void issues.loadMore()}>
-              {issues.loadingMore ? "Loading…" : "Load more"}
-            </button>
-          )}
+          <LoadMore list={issues} label="Load more" className="load-more" />
         </>
       )}
     </>

@@ -41,6 +41,19 @@ export const Failure = ({ message, onRetry }: { message: string; onRetry?: () =>
   </div>
 );
 
+type Paged = { more: boolean; loadingMore: boolean; moreError?: ApiError; loadMore: () => Promise<void> };
+
+/** The next page of a list. A failure keeps what is loaded and retries only the page that failed. */
+export function LoadMore({ list, label, className = "" }: { list: Paged; label: string; className?: string }) {
+  if (!list.more) return null;
+  if (list.moreError) return <Failure message={list.moreError.message} onRetry={() => void list.loadMore()} />;
+  return (
+    <button type="button" className={`button secondary ${className}`} disabled={list.loadingMore} onClick={() => void list.loadMore()}>
+      {list.loadingMore ? "Loading…" : label}
+    </button>
+  );
+}
+
 export const FormError = ({ error }: { error: ApiError | null }) =>
   error && (
     <p className="form-error" role="alert">
