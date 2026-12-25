@@ -1,0 +1,10 @@
+node_modules/
+dist/
+__pycache__/
+*.sqlite3
+.venv/
+.env
+backend/media/
+
+# Agent team working files
+.team/
