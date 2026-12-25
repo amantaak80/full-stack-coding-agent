@@ -31,7 +31,7 @@ export function SupportButton({ issue }: { issue: Issue }) {
         className={`support-button${on ? " on" : ""}`}
         aria-pressed={on}
         aria-label={`Support “${issue.title}”, ${state.support_count} so far`}
-        disabled={action.pending}
+        aria-disabled={action.pending}
         onClick={toggle}
       >
         <span aria-hidden="true">▲</span>

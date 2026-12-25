@@ -9,9 +9,13 @@ def issues_for(user) -> QuerySet[Issue]:
     replies = (
         Reply.objects.filter(issue=OuterRef("pk")).order_by().values("issue").annotate(n=Count("pk")).values("n")
     )
+    # Both counts are subqueries: they run for the rows on the page only, and "Newest" can use its index.
+    supports = (
+        Support.objects.filter(issue=OuterRef("pk")).order_by().values("issue").annotate(n=Count("pk")).values("n")
+    )
     mine = Support.objects.filter(issue=OuterRef("pk"), user_id=user.pk)
     return Issue.objects.select_related("owner").annotate(
-        support_count=Count("supports"),
+        support_count=Coalesce(Subquery(supports), 0),
         reply_count=Coalesce(Subquery(replies), 0),
         supported_by_me=Exists(mine),
     )

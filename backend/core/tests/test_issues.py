@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
+from django.contrib.auth.models import AnonymousUser
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.throttling import SimpleRateThrottle
 
 from core.models import Issue, Reply, Support
+from core.queries import filter_feed, issues_for
 
 from .base import Base, image_file
 
@@ -43,6 +45,17 @@ class FeedTests(Base):
         data = self.client.get(f"/api/issues/{self.resolved.pk}/").json()
         self.assertEqual((data["support_count"], data["reply_count"], data["supported_by_me"]), (2, 3, True))
 
+    def test_support_is_counted_without_grouping_the_whole_feed(self):
+        issues = filter_feed(issues_for(AnonymousUser()), sort="new", status="", category="", q="")
+        plan = issues[:12].explain()
+        self.assertIn("issue_newest", plan)
+        self.assertNotIn("TEMP B-TREE", plan)
+        with CaptureQueriesContext(connection) as queries:
+            self.client.get("/api/issues/?sort=new")
+        count = queries.captured_queries[0]["sql"]
+        self.assertIn("COUNT(*)", count)
+        self.assertNotIn("core_support", count)
+
     def test_feed_is_paged_with_a_fixed_number_of_queries(self):
         with CaptureQueriesContext(connection) as few:
             self.titles()
@@ -80,6 +93,12 @@ class WriteTests(Base):
         self.assertIsNone(plain.json()["photo_url"])
         with_photo = self.client.post("/api/issues/", {**NEW, "photo": image_file()}, format="multipart")
         self.assertTrue(with_photo.json()["photo_url"].startswith("/media/photos/"))
+
+    def test_very_thin_photos_are_accepted(self):
+        self.login_as(self.user("thin"))
+        for size in ((4000, 1), (1, 4000), (7000, 2)):
+            reply = self.client.post("/api/issues/", {**NEW, "photo": image_file(size=size)}, format="multipart")
+            self.assertEqual(reply.status_code, 201, (size, reply.content))
 
     def test_post_requires_fields(self):
         self.login_as(self.owner)

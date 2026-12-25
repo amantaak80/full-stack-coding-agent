@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { approveFix, declineFix, listFixes, reportFix } from "../api/issues";
 import { declineForm, fieldErrors, fixForm, type Fix, type Issue } from "../api/schemas";
-import { useAction, usePaged, useSession } from "../hooks";
+import { useAction, usePaged, useSession, useTakeFocus } from "../hooks";
 import { formatDate } from "../labels";
 import { Failure, Field, FormError, LoadMore, Loading, LoginPrompt, Person, PhotoField } from "./ui";
 
@@ -12,34 +12,58 @@ const DECISION_LABELS: Record<Fix["decision"], string> = {
   declined: "Declined by the owner",
 };
 
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 export function Fixes({ issue, onChanged }: { issue: Issue; onChanged: () => void }) {
   const fixes = usePaged(`fixes/${issue.id}`, (page, signal) => listFixes(issue.id, page, signal));
+  const [refused, setRefused] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const changed = () => {
     onChanged();
     fixes.reload();
   };
+  // The control that was used is about to go away.
+  const done = () => {
+    setRefused(false);
+    changed();
+    heading.current?.focus();
+  };
+  const refuse = () => {
+    setRefused(true);
+    changed();
+  };
 
   return (
-    <section aria-labelledby="fixes-heading">
-      <h2 id="fixes-heading">Fix reports</h2>
+    <section aria-labelledby="fixes-heading" tabIndex={-1} data-region>
+      <h2 id="fixes-heading" ref={heading} tabIndex={-1}>
+        Fix reports
+      </h2>
+      {refused && issue.status !== "open" && (
+        <p className="form-error" role="alert" tabIndex={-1} ref={focusOnMount}>
+          Someone else reported this first, so your photo and note were not sent.
+        </p>
+      )}
       {fixes.loading && <Loading label="Loading fix reports…" />}
       {fixes.error && <Failure message={fixes.error.message} onRetry={fixes.reload} />}
       {!fixes.loading && !fixes.error && fixes.items.length === 0 && <p className="quiet">Nobody has reported this fixed yet.</p>}
       {fixes.items.map((fix) => (
-        <FixCard key={fix.id} fix={fix} issue={issue} onChanged={changed} />
+        <FixCard key={fix.id} fix={fix} issue={issue} onChanged={changed} onDone={done} />
       ))}
       <LoadMore list={fixes} label="Show older reports" />
-      {issue.status === "open" && <ReportForm issue={issue} onChanged={changed} />}
+      {issue.status === "open" && <ReportForm issue={issue} onDone={done} onRefused={refuse} />}
     </section>
   );
 }
 
-function FixCard({ fix, issue, onChanged }: { fix: Fix; issue: Issue; onChanged: () => void }) {
+type FixCardProps = { fix: Fix; issue: Issue; onChanged: () => void; onDone: () => void };
+
+function FixCard({ fix, issue, onChanged, onDone }: FixCardProps) {
   const { user } = useSession();
   const action = useAction();
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string>();
+  const [declineButton, returnToDecline] = useTakeFocus();
   const canDecide = fix.decision === "pending" && user?.id === issue.owner.id;
 
   function decide(send: () => Promise<Fix>) {
@@ -47,11 +71,21 @@ function FixCard({ fix, issue, onChanged }: { fix: Fix; issue: Issue; onChanged:
       try {
         await send();
       } catch (error) {
-        onChanged(); // someone else may have changed it; show what is true now
+        // Someone else may have changed it; show what is true now. After a 409 the buttons are gone.
+        if (error instanceof ApiError && error.status === 409) onDone();
+        else onChanged();
         throw error;
       }
-      onChanged();
+      onDone();
     });
+  }
+
+  function cancel() {
+    setDeclining(false);
+    setReason("");
+    setProblem(undefined);
+    action.reset();
+    returnToDecline();
   }
 
   function decline(event: FormEvent) {
@@ -80,7 +114,7 @@ function FixCard({ fix, issue, onChanged }: { fix: Fix; issue: Issue; onChanged:
           </p>
         )}
         {/* A half-written reason stays on screen if the session ends while sending it. */}
-        {(canDecide || (declining && action.error?.status === 401)) && (
+        {(canDecide || (declining && (action.pending || action.error?.status === 401))) && (
           <div className="decide">
             <p>
               <strong>Is it really fixed?</strong> Only you can decide, as you posted this issue.
@@ -93,20 +127,20 @@ function FixCard({ fix, issue, onChanged }: { fix: Fix; issue: Issue; onChanged:
                   )}
                 </Field>
                 <div className="row">
-                  <button type="submit" className="button danger" disabled={action.pending}>
+                  <button type="submit" className="button danger" aria-disabled={action.pending}>
                     Decline and reopen
                   </button>
-                  <button type="button" className="button secondary" onClick={() => setDeclining(false)}>
+                  <button type="button" className="button secondary" onClick={cancel}>
                     Cancel
                   </button>
                 </div>
               </form>
             ) : (
               <div className="row">
-                <button type="button" className="button" disabled={action.pending} onClick={() => decide(() => approveFix(fix.id))}>
+                <button type="button" className="button" aria-disabled={action.pending} onClick={() => decide(() => approveFix(fix.id))}>
                   Yes, approve the fix
                 </button>
-                <button type="button" className="button secondary" onClick={() => setDeclining(true)}>
+                <button type="button" className="button secondary" ref={declineButton} onClick={() => setDeclining(true)}>
                   No, decline
                 </button>
               </div>
@@ -119,19 +153,29 @@ function FixCard({ fix, issue, onChanged }: { fix: Fix; issue: Issue; onChanged:
   );
 }
 
-function ReportForm({ issue, onChanged }: { issue: Issue; onChanged: () => void }) {
+function ReportForm({ issue, onDone, onRefused }: { issue: Issue; onDone: () => void; onRefused: () => void }) {
   const { user } = useSession();
   const action = useAction();
   const [open, setOpen] = useState(false);
   const [photo, setPhoto] = useState<File>();
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [photoInput, enterForm] = useTakeFocus();
+  const [opener, returnToOpener] = useTakeFocus();
 
   // After a failed send the form stays, so typed text is not lost when a session ends.
-  if (!user && !action.error) return <LoginPrompt action="report this as fixed" next={`/issues/${issue.id}`} />;
+  if (!user && !action.error && !action.pending) return <LoginPrompt action="report this as fixed" next={`/issues/${issue.id}`} />;
   if (!open) {
     return (
-      <button type="button" className="button secondary" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="button secondary"
+        ref={opener}
+        onClick={() => {
+          enterForm();
+          setOpen(true);
+        }}
+      >
         This is fixed: add a photo
       </button>
     );
@@ -147,27 +191,36 @@ function ReportForm({ issue, onChanged }: { issue: Issue; onChanged: () => void 
         await reportFix(issue.id, values.data.photo, values.data.note);
       } catch (error) {
         // Someone else reported it first: reload, which shows their report instead of this form.
-        if (error instanceof ApiError && error.status === 409) onChanged();
+        if (error instanceof ApiError && error.status === 409) onRefused();
         throw error;
       }
-      onChanged();
+      onDone();
     });
+  }
+
+  function cancel() {
+    setOpen(false);
+    setPhoto(undefined);
+    setNote("");
+    setErrors({});
+    action.reset();
+    returnToOpener();
   }
 
   const shown = { ...action.error?.fields, ...errors };
   return (
     <form className="card form" onSubmit={submit} noValidate>
       <h3>Report it fixed</h3>
-      <PhotoField label="Photo of the result" file={photo} error={shown.photo} onChange={setPhoto} />
+      <PhotoField label="Photo of the result" file={photo} error={shown.photo} onChange={setPhoto} inputRef={photoInput} />
       <Field label="Note (optional)" error={shown.note}>
         {(props) => <textarea {...props} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
       </Field>
       <FormError error={action.error} />
       <div className="row">
-        <button type="submit" className="button" disabled={action.pending}>
+        <button type="submit" className="button" aria-disabled={action.pending}>
           {action.pending ? "Sending…" : "Send to the owner"}
         </button>
-        <button type="button" className="button secondary" onClick={() => setOpen(false)}>
+        <button type="button" className="button secondary" onClick={cancel}>
           Cancel
         </button>
       </div>

@@ -27,7 +27,8 @@ def clean_photo(upload) -> ContentFile:
             # A JPEG can also be decoded at reduced size. `thumbnail` alone asks for a square,
             # which keeps a 4:3 photo at full size, so ask for the photo's own shape first.
             ratio = 2 * MAX_SIDE / max(image.size)
-            image.draft(None, (int(image.width * ratio), int(image.height * ratio)))
+            # Never 0: Pillow divides by these, and a very thin picture rounds down to nothing.
+            image.draft(None, (max(1, int(image.width * ratio)), max(1, int(image.height * ratio))))
             # Palette and colour-key images are converted before shrinking, because resizing
             # them would lose the transparency.
             small = image

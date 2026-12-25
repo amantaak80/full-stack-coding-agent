@@ -85,25 +85,50 @@ export function usePaged<T extends { id: number }>(key: string, load: (page: num
 
 /** A write: tracks pending and error, and re-reads the session when the server says it changed. */
 export function useAction() {
-  const { refresh } = useSession();
+  const { user, refresh } = useSession();
+  // A ref, not the state: a double click arrives before the next render.
+  const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
   async function run(action: () => Promise<void>): Promise<void> {
+    if (busy.current) return;
+    busy.current = true;
     setPending(true);
     setError(null);
     try {
       await action();
+      // A write worked although the page shows logged out: someone logged in again in another tab.
+      if (!user) await refresh().catch(() => {});
     } catch (caught) {
       const failure = asApiError(caught);
       setError(failure);
       // 401: the session ended. 403: maybe another tab logged in and the CSRF token moved.
       if (failure.status === 401 || failure.status === 403) await refresh().catch(() => {});
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
-  return { pending, error, run };
+  const reset = useCallback(() => setError(null), []);
+  return { pending, error, run, reset };
+}
+
+/**
+ * For a control that replaces the one a person just used. Call `arm` on use; the element given `ref`
+ * then takes the focus that was lost with the old one.
+ */
+export function useTakeFocus() {
+  const armed = useRef(false);
+  const ref = useCallback((element: HTMLElement | null) => {
+    if (!element || !armed.current || document.activeElement !== document.body) return;
+    armed.current = false;
+    element.focus();
+  }, []);
+  const arm = useCallback(() => {
+    armed.current = true;
+  }, []);
+  return [ref, arm] as const;
 }
 
 export function useTitle(title: string): void {
