@@ -36,7 +36,7 @@
   "app": {
     "url": "http://localhost:5173",
     "start": [
-      ".venv/bin/python backend/manage.py runserver 127.0.0.1:8000",
+      ".venv/bin/python backend/manage.py migrate && .venv/bin/python backend/manage.py seed && .venv/bin/python backend/manage.py runserver 127.0.0.1:8000",
       "npm run dev --prefix frontend"
     ],
     "notes": "Run both start commands at the same time, from the repository root. Change the URL when there is a staging server."
