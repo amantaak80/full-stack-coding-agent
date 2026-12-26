@@ -3,7 +3,7 @@ import { createReply, listReplies } from "../api/issues";
 import { replyForm } from "../api/schemas";
 import { useAction, usePaged, useSession } from "../hooks";
 import { formatDate } from "../labels";
-import { Failure, Field, FormError, LoadMore, Loading, LoginPrompt, Person } from "./ui";
+import { Failure, Field, FormError, LoadMore, Loading, LoginPrompt, Person, SubmitButton } from "./ui";
 
 export function Replies({ issueId }: { issueId: number }) {
   const { user } = useSession();
@@ -53,9 +53,7 @@ export function Replies({ issueId }: { issueId: number }) {
           </Field>
           <FormError error={action.error} />
           {notice && replies.more && <p role="status">{notice}</p>}
-          <button type="submit" className="button" aria-disabled={action.pending}>
-            {action.pending ? "Posting…" : "Post reply"}
-          </button>
+          <SubmitButton pending={action.pending}>{action.pending ? "Posting…" : "Post reply"}</SubmitButton>
         </form>
       ) : (
         <LoginPrompt action="reply" next={`/issues/${issueId}`} />

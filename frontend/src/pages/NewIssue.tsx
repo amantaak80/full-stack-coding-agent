@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { createIssue } from "../api/issues";
 import { categorySchema, fieldErrors, issueForm } from "../api/schemas";
-import { Field, FormError, LoginPrompt, PhotoField } from "../components/ui";
+import { Field, FormError, LoginPrompt, PhotoField, SubmitButton } from "../components/ui";
 import { useAction, useSession, useStillHere, useTitle } from "../hooks";
 import { CATEGORY_LABELS } from "../labels";
 import { navigate } from "../router";
@@ -62,9 +62,7 @@ export function NewIssue() {
           <PhotoField label="Photo (optional)" file={photo} error={shown.photo} onChange={setPhoto} />
           <FormError error={action.error} />
           {!user && !action.pending && <LoginPrompt action="post this" next="/new" />}
-          <button type="submit" className="button" aria-disabled={action.pending}>
-            {action.pending ? "Posting…" : "Post issue"}
-          </button>
+          <SubmitButton pending={action.pending}>{action.pending ? "Posting…" : "Post issue"}</SubmitButton>
         </form>
       )}
     </div>

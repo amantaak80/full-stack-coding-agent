@@ -42,6 +42,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -557,4 +558,67 @@ test("a slow post does not pull back someone who has left the form", async () =>
   release();
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(window.location.hash).toBe("#/");
+});
+
+/** jsdom has no layout: notes each time a button is scrolled to, and what the page said at that moment. */
+function watchScrolls() {
+  const scrolls: { button: Element; options: unknown; page: string }[] = [];
+  HTMLElement.prototype.scrollIntoView = function (options) {
+    if (this instanceof HTMLButtonElement) scrolls.push({ button: this, options, page: document.body.textContent ?? "" });
+  };
+  return scrolls;
+}
+
+/** Writes a reply and sends it with the keyboard. The server's answer waits for `release`. */
+async function replyByKeyboard() {
+  let release = () => {};
+  const slow = new Promise<{ status: number; body: unknown }>((resolve) => {
+    release = () => resolve({ status: 201, body: { id: 3, author: owner, body: "On its way", created_at: issue.created_at } });
+  });
+  server(owner, (_url, method) => (method === "POST" ? slow : undefined));
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  const box = await screen.findByLabelText<HTMLTextAreaElement>("Add a reply");
+  await userEvent.type(box, "On its way");
+  const button = screen.getByRole("button", { name: "Post reply" });
+  button.focus();
+  await userEvent.keyboard("{Enter}");
+  return { box, button, release: () => release() };
+}
+
+test("a reply posted by keyboard keeps the focused button in the window below it", async () => {
+  const scrolls = watchScrolls();
+  const { button, release } = await replyByKeyboard();
+  release();
+  await screen.findByText("On its way", { selector: "p" });
+  await waitFor(() => expect(button.textContent).toBe("Post reply"));
+  expect(document.activeElement).toBe(button);
+  expect(scrolls.at(-1)?.button === button).toBe(true);
+  expect(scrolls.at(-1)?.options).toEqual({ block: "nearest" });
+  expect(scrolls.at(-1)?.page).toContain("Replies (1)");
+});
+
+test("the page is not moved back to a button the person has left", async () => {
+  const scrolls = watchScrolls();
+  const { box, release } = await replyByKeyboard();
+  box.focus();
+  const before = scrolls.length;
+  release();
+  await screen.findByText("On its way", { selector: "p" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Post reply" })).toBeTruthy());
+  expect(scrolls.length).toBe(before);
+});
+
+test("errors that appear above a focused send button keep it in the window", async () => {
+  const scrolls = watchScrolls();
+  server(owner);
+  window.location.hash = "#/new";
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "Post issue" });
+  button.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(document.activeElement).toBe(button);
+  expect(scrolls.at(-1)?.button === button).toBe(true);
+  expect(scrolls.at(-1)?.options).toEqual({ block: "nearest" });
+  expect(scrolls.at(-1)?.page).toContain("Give the issue a short title.");
 });
