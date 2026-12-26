@@ -285,6 +285,10 @@ test("cancelling a decline drops its error and reason, and keeps the focus", asy
 });
 
 test("a second fix report says that it was not sent", async () => {
+  const scrolled: Element[] = [];
+  HTMLElement.prototype.scrollIntoView = function () {
+    scrolled.push(this);
+  };
   let taken = false;
   server(someoneElse, (url, method) => {
     if (method === "POST") {
@@ -301,6 +305,7 @@ test("a second fix report says that it was not sent", async () => {
   const message = await screen.findByText("This was already reported fixed, so your photo and note were not sent.");
   expect(screen.queryByRole("button", { name: "Send to the owner" })).toBeNull();
   expect(document.activeElement).toBe(message);
+  expect(scrolled).toContain(message);
 });
 
 test("after a fix report is sent, focus is on the fix reports", async () => {
@@ -476,4 +481,80 @@ test("a chosen file that is not a picture shows no broken preview", async () => 
   await userEvent.upload(await screen.findByLabelText("Photo (optional)"), photoFile());
   fireEvent.error(screen.getByAltText("The photo you chose"));
   expect(screen.queryByAltText("The photo you chose")).toBeNull();
+});
+
+/** The session of a browser whose other tab can log someone else in. Writes are checked as the server does. */
+function sharedSession() {
+  const session = { user: owner, sent: [] as (string | undefined)[] };
+  server(owner, (url, method) => {
+    if (url === "/api/auth/me/") return { body: { user: session.user } };
+    if (method === "GET") return undefined;
+    const shown = session.sent.at(-1);
+    if (shown !== undefined && shown !== String(session.user.id)) {
+      return { status: 403, body: { detail: `This browser is now logged in as ${session.user.username}, so nothing was sent.` } };
+    }
+    return { status: 201, body: { id: 3, author: session.user, body: "Mine", created_at: issue.created_at } };
+  });
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (init?.method !== "GET") session.sent.push(new Headers(init?.headers).get("X-Shown-User") ?? undefined);
+    return answer(url, init);
+  });
+  return session;
+}
+
+test("a write from a tab that shows another account is refused, and the tab says who is logged in", async () => {
+  const session = sharedSession();
+  window.location.hash = "#/issues/7";
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText("Add a reply"), "Mine");
+  session.user = someoneElse;
+  await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+  expect(await screen.findByText("This browser is now logged in as meera, so nothing was sent.")).toBeTruthy();
+  expect(await screen.findByText("This browser is now logged in as meera, from another tab.")).toBeTruthy();
+  expect(screen.queryByText("asha")?.closest("header")).toBeFalsy();
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Add a reply").value).toBe("Mine");
+  expect(session.sent).toEqual([String(owner.id)]);
+
+  // Sending again, with the new name on screen, is the person's choice.
+  await userEvent.click(screen.getByRole("button", { name: "Post reply" }));
+  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Add a reply").value).toBe(""));
+  expect(session.sent.at(-1)).toBe(String(someoneElse.id));
+});
+
+/** Holds back the reply to one POST until `release` is called. */
+function slowPost(path: string, body: unknown) {
+  let release = () => {};
+  const slow = new Promise<{ status: number; body: unknown }>((resolve) => {
+    release = () => resolve({ status: 201, body });
+  });
+  server(path === "/api/issues/" ? owner : null, (url, method) => (method === "POST" && url === path ? slow : undefined));
+  return () => release();
+}
+
+async function postSlowly() {
+  const release = slowPost("/api/issues/", issue);
+  window.location.hash = "#/new";
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText("Title"), "Leak");
+  await userEvent.selectOptions(screen.getByLabelText("Category"), "water");
+  await userEvent.type(screen.getByLabelText("Location"), "Main road");
+  await userEvent.type(screen.getByLabelText("Description"), "Water everywhere");
+  await userEvent.click(screen.getByRole("button", { name: "Post issue" }));
+  return release;
+}
+
+test("a post goes to the new issue", async () => {
+  const release = await postSlowly();
+  release();
+  await waitFor(() => expect(window.location.hash).toBe("#/issues/7"));
+});
+
+test("a slow post does not pull back someone who has left the form", async () => {
+  const release = await postSlowly();
+  await userEvent.click(screen.getByRole("link", { name: /Community issues/ }));
+  await screen.findByRole("searchbox");
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(window.location.hash).toBe("#/");
 });

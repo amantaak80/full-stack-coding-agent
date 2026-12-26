@@ -133,6 +133,18 @@ export function useTakeFocus({ preventScroll = false, stayArmed = false } = {}) 
   return [ref, arm] as const;
 }
 
+/** False once the person has left, so a late reply does not pull them back. */
+export function useStillHere() {
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  return here;
+}
+
 export function useTitle(title: string): void {
   useEffect(() => {
     document.title = title ? `${title} · Community issues` : "Community issues";

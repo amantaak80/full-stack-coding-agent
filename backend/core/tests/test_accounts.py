@@ -65,6 +65,18 @@ class AccountTests(Base):
         self.issue(admin)
         self.assertEqual(self.client.get("/api/issues/").json()["results"][0]["owner"]["role"], Role.RESIDENT)
 
+    def test_a_write_from_a_page_that_shows_another_account_is_refused(self):
+        first, second = self.user("asha"), self.user("ravi")
+        issue = self.issue(first)
+        self.login_as(second)  # in another tab, while this page still shows asha
+        url = f"/api/issues/{issue.pk}/replies/"
+        response = self.client.post(url, {"body": "Mine"}, HTTP_X_SHOWN_USER=str(first.pk))
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("logged in as ravi", response.json()["detail"])
+        self.assertEqual(issue.replies.count(), 0)
+        self.assertEqual(self.client.get(url, HTTP_X_SHOWN_USER=str(first.pk)).status_code, 200)
+        self.assertEqual(self.client.post(url, {"body": "Mine"}, HTTP_X_SHOWN_USER=str(second.pk)).status_code, 201)
+
 
 class SeedTests(Base):
     @override_settings(DEBUG=True)

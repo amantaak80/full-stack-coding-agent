@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { logIn, signUp } from "../api/auth";
 import { fieldErrors, loginForm, roleSchema, signupForm } from "../api/schemas";
 import { Field, FormError } from "../components/ui";
-import { useAction, useSession, useTitle } from "../hooks";
+import { useAction, useSession, useStillHere, useTitle } from "../hooks";
 import { ROLE_LABELS } from "../labels";
 import { navigate } from "../router";
 
@@ -15,6 +15,8 @@ export function AuthPage({ mode, next }: { mode: "login" | "signup"; next: strin
   const [values, setValues] = useState({ username: "", password: "", role: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const stillHere = useStillHere();
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = (signup ? signupForm : loginForm).safeParse(values);
@@ -24,7 +26,7 @@ export function AuthPage({ mode, next }: { mode: "login" | "signup"; next: strin
       await refresh(); // makes sure the CSRF cookie is there and current
       const me = signup ? await signUp(signupForm.parse(values)) : await logIn(loginForm.parse(values));
       setUser(me.user);
-      navigate(`#${next}`);
+      if (stillHere.current) navigate(`#${next}`);
     });
   }
 

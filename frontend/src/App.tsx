@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getMe, logOut } from "./api/auth";
+import { getShownUser, setShownUser } from "./api/client";
 import type { User } from "./api/schemas";
 import { Failure, FormError, Loading, Person } from "./components/ui";
 import { SessionContext, useAction, useApi, useSession, useTakeFocus } from "./hooks";
@@ -12,9 +13,25 @@ import { parseRoute, useHash, type Route } from "./router";
 export function App() {
   const me = useApi("me", getMe);
   const { setData } = me;
-  const setUser = useCallback((user: User | null) => setData({ user }), [setData]);
-  const refresh = useCallback(async () => setData(await getMe()), [setData]);
+  const [switched, setSwitched] = useState(false);
+  // Logging in or out here is the person's own doing, so there is nothing to tell them.
+  const setUser = useCallback(
+    (user: User | null) => {
+      setSwitched(false);
+      setData({ user });
+    },
+    [setData],
+  );
+  const refresh = useCallback(async () => {
+    const next = await getMe();
+    const before = getShownUser();
+    if (next.user && before !== undefined && next.user.id !== before) setSwitched(true);
+    setData(next);
+  }, [setData]);
   const user = me.data?.user ?? null;
+  useEffect(() => {
+    if (user) setShownUser(user.id);
+  }, [user]);
   const session = useMemo(() => ({ user, setUser, refresh }), [user, setUser, refresh]);
 
   const hash = useHash();
@@ -37,7 +54,7 @@ export function App() {
       <button type="button" className="skip" onClick={() => main.current?.focus()}>
         Skip to content
       </button>
-      <Header ready={!me.loading} />
+      <Header ready={!me.loading} switched={switched} />
       <main ref={main} tabIndex={-1} data-region>
         {me.loading ? (
           <Loading label="Loading…" />
@@ -72,7 +89,7 @@ function Screen({ route }: { route: Route }) {
   }
 }
 
-function Header({ ready }: { ready: boolean }) {
+function Header({ ready, switched }: { ready: boolean; switched: boolean }) {
   const { user, setUser, refresh } = useSession();
   const action = useAction();
   const [loginLink, loggingOut] = useTakeFocus();
@@ -121,6 +138,11 @@ function Header({ ready }: { ready: boolean }) {
           </span>
         )}
       </div>
+      {switched && user && (
+        <p className="switched" role="alert">
+          This browser is now logged in as {user.username}, from another tab.
+        </p>
+      )}
       <FormError error={action.error} />
     </header>
   );
