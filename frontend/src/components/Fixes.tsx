@@ -12,7 +12,12 @@ const DECISION_LABELS: Record<Fix["decision"], string> = {
   declined: "Declined by the owner",
 };
 
-const focusOnMount = (element: HTMLElement | null) => element?.focus();
+// Scrolls at once: Safari puts off the scroll that comes with focus(), and loses it while the page around
+// the message is still changing.
+function showOnMount(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView?.({ block: "center" });
+}
 
 export function Fixes({ issue, onChanged }: { issue: Issue; onChanged: () => void }) {
   const fixes = usePaged(`fixes/${issue.id}`, (page, signal) => listFixes(issue.id, page, signal));
@@ -39,7 +44,7 @@ export function Fixes({ issue, onChanged }: { issue: Issue; onChanged: () => voi
         Fix reports
       </h2>
       {refused && issue.status !== "open" && (
-        <p className="form-error" role="alert" tabIndex={-1} ref={focusOnMount}>
+        <p className="form-error" role="alert" tabIndex={-1} ref={showOnMount}>
           This was already reported fixed, so your photo and note were not sent.
         </p>
       )}

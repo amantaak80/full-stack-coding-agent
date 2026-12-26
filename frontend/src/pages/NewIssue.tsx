@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { createIssue } from "../api/issues";
 import { categorySchema, fieldErrors, issueForm } from "../api/schemas";
 import { Field, FormError, LoginPrompt, PhotoField } from "../components/ui";
-import { useAction, useSession, useTitle } from "../hooks";
+import { useAction, useSession, useStillHere, useTitle } from "../hooks";
 import { CATEGORY_LABELS } from "../labels";
 import { navigate } from "../router";
 
@@ -16,6 +16,8 @@ export function NewIssue() {
   const set = (key: keyof typeof values) => (event: { target: { value: string } }) =>
     setValues((old) => ({ ...old, [key]: event.target.value }));
 
+  const stillHere = useStillHere();
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = issueForm.safeParse({ ...values, photo });
@@ -23,7 +25,7 @@ export function NewIssue() {
     if (!parsed.success) return;
     void action.run(async () => {
       const issue = await createIssue(parsed.data);
-      navigate(`#/issues/${issue.id}`);
+      if (stillHere.current) navigate(`#/issues/${issue.id}`);
     });
   }
 
