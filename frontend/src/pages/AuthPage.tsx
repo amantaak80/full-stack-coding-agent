@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { logIn, signUp } from "../api/auth";
 import { fieldErrors, loginForm, roleSchema, signupForm } from "../api/schemas";
-import { Field, FormError } from "../components/ui";
+import { Field, FormError, SubmitButton } from "../components/ui";
 import { useAction, useSession, useStillHere, useTitle } from "../hooks";
 import { ROLE_LABELS } from "../labels";
 import { navigate } from "../router";
@@ -66,9 +66,7 @@ export function AuthPage({ mode, next }: { mode: "login" | "signup"; next: strin
           </fieldset>
         )}
         <FormError error={action.error} />
-        <button type="submit" className="button" aria-disabled={action.pending}>
-          {action.pending ? "Please wait…" : title}
-        </button>
+        <SubmitButton pending={action.pending}>{action.pending ? "Please wait…" : title}</SubmitButton>
         <p className="quiet">
           {signup ? "Already have an account? " : "New here? "}
           <a href={`#/${signup ? "login" : "signup"}${query}`}>{signup ? "Log in" : "Sign up"}</a>

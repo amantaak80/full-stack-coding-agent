@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import type { ApiError } from "../api/client";
 import { photoSchema, type Status, type User } from "../api/schemas";
 import { useTakeFocus } from "../hooks";
@@ -84,6 +84,23 @@ export function LoadMore({ list, label, className = "" }: { list: Paged; label: 
   return (
     <button type="button" className={`button secondary ${className}`} ref={takeFocus} aria-disabled={list.loadingMore} onClick={load}>
       {list.loadingMore ? "Loading…" : label}
+    </button>
+  );
+}
+
+/**
+ * The button that sends a form. Errors, notices and new replies appear above it and push it down, so while
+ * it has the focus it is kept in the window.
+ */
+export function SubmitButton({ pending, className = "button", children }: { pending: boolean; className?: string; children: ReactNode }) {
+  const button = useRef<HTMLButtonElement>(null);
+  // No dependencies: anything that renders the form again can have moved the button.
+  useLayoutEffect(() => {
+    if (document.activeElement === button.current) button.current?.scrollIntoView?.({ block: "nearest" });
+  });
+  return (
+    <button type="submit" className={className} ref={button} aria-disabled={pending}>
+      {children}
     </button>
   );
 }

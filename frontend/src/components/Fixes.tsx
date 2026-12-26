@@ -4,7 +4,7 @@ import { approveFix, declineFix, listFixes, reportFix } from "../api/issues";
 import { declineForm, fieldErrors, fixForm, type Fix, type Issue } from "../api/schemas";
 import { useAction, usePaged, useSession, useTakeFocus } from "../hooks";
 import { formatDate } from "../labels";
-import { Failure, Field, FormError, LoadMore, Loading, LoginPrompt, Person, PhotoField } from "./ui";
+import { Failure, Field, FormError, LoadMore, Loading, LoginPrompt, Person, PhotoField, SubmitButton } from "./ui";
 
 const DECISION_LABELS: Record<Fix["decision"], string> = {
   pending: "Waiting for the owner",
@@ -132,9 +132,9 @@ function FixCard({ fix, issue, onChanged, onDone }: FixCardProps) {
                   )}
                 </Field>
                 <div className="row">
-                  <button type="submit" className="button danger" aria-disabled={action.pending}>
+                  <SubmitButton pending={action.pending} className="button danger">
                     Decline and reopen
-                  </button>
+                  </SubmitButton>
                   <button type="button" className="button secondary" onClick={cancel}>
                     Cancel
                   </button>
@@ -222,9 +222,7 @@ function ReportForm({ issue, onDone, onRefused }: { issue: Issue; onDone: () => 
       </Field>
       <FormError error={action.error} />
       <div className="row">
-        <button type="submit" className="button" aria-disabled={action.pending}>
-          {action.pending ? "Sending…" : "Send to the owner"}
-        </button>
+        <SubmitButton pending={action.pending}>{action.pending ? "Sending…" : "Send to the owner"}</SubmitButton>
         <button type="button" className="button secondary" onClick={cancel}>
           Cancel
         </button>

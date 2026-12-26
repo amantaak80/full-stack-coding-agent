@@ -21,6 +21,8 @@ p { margin: 0; }
 a { color: var(--brand-dark); }
 img { display: block; max-width: 100%; }
 :focus-visible { outline: 3px solid #e59a17; outline-offset: 2px; }
+/* Room for the outline when a form's button is scrolled back into the window. */
+button[type="submit"] { scroll-margin-block: 8px; }
 main:focus { outline: none; }
 
 .skip { position: absolute; left: -999px; }
