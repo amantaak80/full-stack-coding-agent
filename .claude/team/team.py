@@ -122,6 +122,9 @@ class Team:
     def add_worktree(self, path, branch, base):
         path.parent.mkdir(parents=True, exist_ok=True)
         git("worktree", "add", "-q", "-b", branch, str(path), base, cwd=self.root)
+        self.setup(path)
+
+    def setup(self, path):
         for cmd in self.cfg.get("setup", []):
             p = subprocess.run(cmd, shell=True, cwd=str(path), text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             if p.returncode:
@@ -345,38 +348,93 @@ class Team:
             raise TeamError("The code changed after approval. It must be reviewed again.")
         if self.pr_mode():
             s = self.open_pr(key)
-            s["merge_sha"] = self.merge_pr(s["pr"], s["approved_sha"], "--squash")
         else:
-            s["merge_sha"] = self.merge_local(self.main, info["branch"], "%s (approved by senior and CTO)" % key)
+            self.checkout_ready(self.main)  # before the slow checks, not after them
+        msg = "%s (approved by senior and CTO)" % key
+        base = git("rev-parse", self.base(self.main), cwd=self.root)
+        combined, checks = self.check_combined(info, base, msg)
+        if not checks["ok"]:
+            return self.combined_failed(s, combined, checks)
+        if self.pr_mode():
+            s["merge_sha"] = self.merge_pr(s["pr"], s["approved_sha"], "--squash", base)
+        else:
+            s["merge_sha"] = self.merge_local(self.main, combined, msg, tested=True)
         s["merge_shas"].append(s["merge_sha"])
         s["stage"] = "human_ui"
         self.drop_worktrees(s)
         self.save(s, note="merged into " + self.main)
         return s
 
-    def merge_pr(self, pr, sha, how):
+    def check_combined(self, info, base, msg):
+        """Merge the approved code with the newest main in the ticket's worktree and test the result.
+
+        Returns the merge commit and its checks. Main itself is not touched."""
+        path, approved = info["path"], self.head(info["path"])
+        git("checkout", "-q", "--detach", base, cwd=path)
+        try:
+            p = run(["git", "merge", "--no-ff", "-m", msg, approved], cwd=path, ok=True)
+            if p.returncode:
+                run(["git", "merge", "--abort"], cwd=path, ok=True)
+                raise TeamError("Merge conflict with %s:\n%s" % (self.main, p.stdout + p.stderr))
+            combined = self.head(path)
+            if git("rev-parse", combined + "^{tree}", cwd=path) == git("rev-parse", approved + "^{tree}", cwd=path):
+                return combined, {"sha": combined, "ok": True, "results": []}  # these exact files already passed
+            self.setup(path)  # main may have brought new dependencies
+            return combined, self.run_checks(path)
+        finally:
+            git("checkout", "-q", info["branch"], cwd=path)
+
+    def combined_failed(self, s, combined, checks):
+        """Both sides passed alone but not together: the winning junior continues from the combined code."""
+        key, info = s["id"], s["lanes"][s["winner"]]
+        git("merge", "-q", "--ff-only", combined, cwd=info["path"])
+        info["checks"] = None
+        name = "combined-%s.md" % combined[:8]
+        (self.runs(key) / name).write_text(
+            "# Checks failed together with the newest %s\n\nNothing was merged into %s. Its newest commits are now "
+            "in your branch. Fix the failures there.\n\n```\n%s\n```\n" % (self.main, self.main, show_checks(checks)))
+        s.update(base_sha=combined, approved_sha=None, stage="building", open_lanes=[s["winner"]], feedback=[name])
+        self.reset_limits(s)
+        self.save(s, note="checks failed on the code combined with " + self.main)
+        print("NOT MERGED: checks failed on the code combined with %s.\n%s" % (self.main, show_checks(checks)))
+        return s
+
+    def merge_pr(self, pr, sha, how, base=None):
         checks = run(["gh", "pr", "checks", pr, "--watch"], cwd=self.root, ok=True)
         if checks.returncode and "no checks reported" not in (checks.stdout + checks.stderr).lower():
             raise TeamError("CI is not green on %s:\n%s" % (pr, checks.stdout + checks.stderr))
+        if base and git("rev-parse", self.base(self.main), cwd=self.root) != base:
+            raise TeamError("%s changed while the checks ran. Run merge again." % self.main)
         run(["gh", "pr", "merge", pr, how, "--match-head-commit", sha], cwd=self.root)
         d = json.loads(run(["gh", "pr", "view", pr, "--json", "state,mergeCommit"], cwd=self.root).stdout)
         if d["state"] != "MERGED":
             raise TeamError("%s is not merged yet (state %s). A branch rule may need a person." % (pr, d["state"]))
         return d["mergeCommit"]["oid"]
 
-    def merge_local(self, target, branch, msg):
-        """Merge in a throwaway worktree so the person's own checkout is not disturbed."""
-        current = git("rev-parse", "--abbrev-ref", "HEAD", cwd=self.root)
-        if current == target:
-            if git("status", "--porcelain", "-uno", cwd=self.root):
-                raise TeamError("Your checkout of %s has uncommitted changes. Commit or stash them first." % target)
+    def checkout_ready(self, target):
+        """True when the person's own checkout is on the target branch. It must then be clean."""
+        if git("rev-parse", "--abbrev-ref", "HEAD", cwd=self.root) != target:
+            return False
+        if git("status", "--porcelain", "-uno", cwd=self.root):
+            raise TeamError("Your checkout of %s has uncommitted changes. Commit or stash them first." % target)
+        return True
+
+    def merge_local(self, target, branch, msg, tested=False):
+        """Merge in a throwaway worktree so the person's own checkout is not disturbed.
+
+        With tested, 'branch' is a merge commit that passed the checks, and the target moves to exactly that commit."""
+        if self.checkout_ready(target):
             path, temp = self.root, False
         else:
             path, temp = self.dir / "worktrees" / "_merge", True
             run(["git", "worktree", "remove", "--force", str(path)], cwd=self.root, ok=True)
             git("worktree", "add", "-q", str(path), target, cwd=self.root)
         try:
-            p = run(["git", "merge", "--no-ff", "-m", msg, branch], cwd=path, ok=True)
+            how = ["--ff-only"] if tested else ["--no-ff", "-m", msg]
+            p = run(["git", "merge"] + how + [branch], cwd=path, ok=True)
+            if p.returncode and tested:
+                raise TeamError("Could not move %s to the tested commit. If it changed while the checks ran, run merge "
+                                "again.\n%s" % (target, p.stdout + p.stderr))
             if p.returncode:
                 run(["git", "merge", "--abort"], cwd=path, ok=True)
                 raise TeamError("Merge conflict with %s:\n%s" % (target, p.stdout + p.stderr))

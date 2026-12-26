@@ -7,7 +7,7 @@ Seven agents work on a ticket in Claude Code. You approve at three points. Nothi
 | 1 | `junior-a`, `junior-b` | Each plans the ticket, questions the other's plan, answers, then builds a full solution on their own branch |
 | 2 | `senior` | Compares both, sends work back or picks one |
 | 3 | `cto` | Checks design, database, caching, latency, limits, security. Sends it back through the senior, or approves |
-| 4 | `team.py` | Merges the approved code into the main branch |
+| 4 | `team.py` | Tests the approved code together with the newest main branch, then merges it. If that fails, nothing is merged and it goes back to the junior |
 | **5** | **You** | Look at the UI. `/approve-ui` or `/reject` |
 | 6 | `qa-a`, `qa-b` | Test every case in two browsers: desktop Chrome, and an emulated iPhone in WebKit. A failure goes back to the junior whose code was chosen |
 | **7** | **You** | Your own test. `/approve-qa` or `/reject` |
