@@ -421,7 +421,7 @@ class Team:
     def release_submit(self, version, by):
         version = valid_version(version)
         r = self.load(version, "releases")
-        self.expect(r, "preparing")
+        self.expect(r, "preparing", "human_release")  # again after a review finding; approval pins the new commit
         if by != "devops":
             raise TeamError("Only devops prepares a release.")
         path = Path(r["path"])
@@ -453,6 +453,8 @@ class Team:
         self.expect(r, "approved")
         if git("rev-parse", r["branch"], cwd=self.root) != r["sha"]:
             raise TeamError("The release branch changed after you approved it. Submit it again.")
+        if not self.pr_mode() and git("status", "--porcelain", "-uno", cwd=self.root):
+            raise TeamError("Your checkout has uncommitted changes. Commit or stash them first. Nothing was merged.")
         if self.pr_mode():
             merged = self.merge_pr(r["pr"], r["sha"], "--merge")
             run(["git", "fetch", "-q", "origin"], cwd=self.root)

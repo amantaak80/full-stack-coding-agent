@@ -42,6 +42,10 @@ Demo accounts work only in development. With `DJANGO_DEBUG=0`, `seed` refuses to
 
 Roles are chosen at sign-up and are not verified.
 
+## The agent team
+
+Tickets for this app are built by a team of agents in Claude Code. See `.claude/team/README.md`.
+
 ## Checks
 
 ```sh

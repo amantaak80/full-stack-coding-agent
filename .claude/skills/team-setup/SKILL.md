@@ -11,7 +11,7 @@ Fill in `.claude/team/config.json` for this repository. Read before you ask.
 3. **checks:** a list of `{"name", "cmd", "cwd"}` from the existing scripts: typecheck, lint, unit tests, Django tests, a check that generated OpenAPI types are up to date, build. Use only commands that exist.
 4. **app:** the staging URL, or a local URL with the `start` commands.
 5. Prove it: run every setup and check command once in a temporary worktree under `.team/`, then remove it. Fix the config, not the repository, when one fails. A check that already fails on main must be reported to the person.
-6. Add the check and setup commands to `permissions.allow` in `.claude/settings.json`, so that the team is not stopped by a prompt at each step. Show the person the exact lines first.
+6. Offer to add the check and setup commands to `permissions.allow` in `.claude/settings.json`, so that the team stops less often. Show the exact lines, and add only those the person says yes to.
 7. If there is no `CLAUDE.md`, offer to write a short one with the project's structure and conventions. All agents read it.
 8. If the branches are not protected on GitHub, tell the person. Recommend required pull requests and required checks on both, because the local guard is not a security boundary.
 
